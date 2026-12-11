@@ -6,6 +6,46 @@ focus: /main.js
 import { ExerciseGate } from '../../../../../components/ExerciseGate';
 
 # Arrays & Array Methods
+## Start here: the big picture (beginners)
+
+So far each variable held one value. An **array** holds a whole ordered list of values in a single variable — like a row of numbered lockers, or a shopping list. Arrays are everywhere: lists of names, scores, products, todo items.
+
+### Words to know first
+
+- **Array**: an ordered list of values written in square brackets, like `['milk', 'eggs', 'bread']`.
+- **Index**: the position number of an item. Counting starts at **0**, so the first item is at index `0`, the second at index `1`.
+- **Element**: one single item inside the array.
+- **`length`**: how many elements the array holds. For a 3-item array, `length` is `3` (but the last index is `2`!).
+- **Method**: a built-in action you can call on a value, written with a dot, like `.map(...)` or `.filter(...)`.
+
+### A tiny worked example
+
+```js
+const fruits = ['apple', 'banana', 'cherry'];
+
+console.log(fruits[0]);        // prints: apple   (first item, index 0)
+console.log(fruits[2]);        // prints: cherry  (third item, index 2)
+console.log(fruits.length);    // prints: 3
+
+const upper = fruits.map((f) => f.toUpperCase());
+console.log(upper);            // prints: [ 'APPLE', 'BANANA', 'CHERRY' ]
+```
+
+Line by line: the array stores three strings. Square brackets after the name pick an item by index. `.map(...)` runs a small function on *every* element and collects the results into a new array — here it shouts each fruit in uppercase. `.filter(...)` (below) instead *keeps only* the elements that pass a test.
+
+### Common beginner mistakes
+
+- Counting from 1: `fruits[1]` is the *second* item, not the first. Index `0` is first.
+- Asking for an index that does not exist: `fruits[5]` gives `undefined`, not an error — check `length` first.
+- Expecting `.map` to change the original array. It returns a **new** array; the original is untouched.
+- Forgetting commas between elements: `['a' 'b']` is a syntax error. Elements are separated by commas.
+
+### Quick recap
+
+- You can now create an array, read items by index (starting at 0), and check `length`.
+- You know `.map` transforms every element and `.filter` keeps only matching elements.
+
+Now read the short reference below, then try the Coding Exercise.
 
 Arrays store ordered lists of values and come with powerful built-in methods:
 

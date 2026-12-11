@@ -2,10 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import tutorialStore from 'tutorialkit:store';
 import {
   clearDraft,
+  FREE_ATTEMPTS,
+  getAttemptCount,
   getAuthState,
   getCompletedLessonIds,
   getDraft,
   markLessonCompleted,
+  penaltyForAttempts,
+  recordAttempt,
   saveDraft,
   type ClientUser,
 } from '../lib/client-auth';
@@ -19,6 +23,7 @@ interface Props {
 export function ExerciseGate({ lessonId }: Props) {
   const [user, setUser] = useState<ClientUser | null>(null);
   const [completed, setCompleted] = useState(false);
+  const [attempts, setAttempts] = useState(0);
   const [result, setResult] = useState<TestResult | null>(null);
   const restoredRef = useRef<string | null>(null);
 
@@ -33,8 +38,10 @@ export function ExerciseGate({ lessonId }: Props) {
     if (auth.user) {
       const done = getCompletedLessonIds(auth.user.sub).includes(lessonId);
       setCompleted(done);
+      setAttempts(getAttemptCount(auth.user.sub, lessonId));
     } else {
       setCompleted(false);
+      setAttempts(0);
     }
   };
 
@@ -95,6 +102,12 @@ export function ExerciseGate({ lessonId }: Props) {
 
   const handleEvaluate = () => {
     if (!user) return;
+    // Each Run & Evaluate before passing counts as one turn ("attempt").
+    // More than FREE_ATTEMPTS (3) turns deducts 0.1 marks per extra turn
+    // from the final score — the student is notified below immediately.
+    if (!completed) {
+      setAttempts(recordAttempt(user.sub, lessonId));
+    }
     const snapshot = tutorialStore.takeSnapshot();
     const res = evaluateExercise(lessonId, snapshot.files);
     setResult(res);
@@ -105,6 +118,9 @@ export function ExerciseGate({ lessonId }: Props) {
     }
   };
 
+  const excessAttempts = Math.max(0, attempts - FREE_ATTEMPTS);
+  const attemptPenalty = penaltyForAttempts(attempts);
+
   return (
     <div className="my-6 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -113,7 +129,8 @@ export function ExerciseGate({ lessonId }: Props) {
             Exercise Evaluation Gate
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 m-0 mt-0.5">
-            Pass all checks below to unlock the next lesson.
+            Pass all checks below to unlock the next lesson. You get {FREE_ATTEMPTS} free
+            attempts per exercise — every extra attempt deducts 0.1 marks from your final score.
           </p>
         </div>
         {completed && (
@@ -154,7 +171,20 @@ export function ExerciseGate({ lessonId }: Props) {
                 Next Lesson: {nextLesson.title} →
               </a>
             )}
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Attempts used: <strong>{attempts}</strong>
+              {attempts > 0 && attempts <= FREE_ATTEMPTS && ` (${FREE_ATTEMPTS - attempts} free left)`}
+            </span>
           </div>
+
+          {excessAttempts > 0 && (
+            <div className="rounded-lg border border-amber-400/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 p-3 text-xs font-semibold">
+              ⚠ Excess attempts: you have used {attempts} attempts on this exercise (
+              {excessAttempts} over the {FREE_ATTEMPTS} free attempts).{' '}
+              {attemptPenalty.toFixed(1)} marks will be deducted from your final score for this
+              exercise. Every further attempt deducts another 0.1 marks.
+            </div>
+          )}
 
           {result && (
             <div className="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">

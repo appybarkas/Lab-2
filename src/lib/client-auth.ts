@@ -4,6 +4,8 @@ export interface ClientUser {
   sub: string;
   email: string;
   name: string;
+  /** Student roll number (collected at login / profile step; printed in PDF). */
+  rollNo?: string;
   picture?: string;
   provider: 'google' | 'google-demo';
   iat?: number;
@@ -18,6 +20,12 @@ export interface AuthState {
 const AUTH_STORAGE_KEY = 'tk_google_auth_v1';
 const PROGRESS_PREFIX = 'tk_lesson_progress_v1_';
 const DRAFT_PREFIX = 'tk_draft_v1_';
+const ATTEMPTS_PREFIX = 'tk_attempts_v1_';
+
+/** Free attempts ("turns") per exercise before the penalty kicks in. */
+export const FREE_ATTEMPTS = 3;
+/** Marks deducted per attempt beyond FREE_ATTEMPTS, per exercise. */
+export const PENALTY_PER_EXTRA_ATTEMPT = 0.1;
 
 export function getAuthState(): AuthState {
   if (typeof window === 'undefined') return { user: null, sessionToken: null };
@@ -115,9 +123,76 @@ export function clearDraft(sub: string, lessonId: string): void {
 }
 
 /**
- * Wipe ALL local state for a student (session, completed lessons, drafts).
- * Called after the full assignment is submitted so the next student on this
- * device starts fresh.
+ * Attempt ("turn") tracking: every Run & Evaluate (ExerciseGate) and every
+ * project Grade submission (CalculatorGrader) counts as one turn for that
+ * lesson. More than FREE_ATTEMPTS turns on an exercise deducts
+ * PENALTY_PER_EXTRA_ATTEMPT (0.1) per extra turn from the final score.
+ * Counts are client-side localStorage (a deterrent, like the anti-cheat
+ * guard — a determined student could tamper with them; see AGENTS.md §7).
+ */
+export function recordAttempt(sub: string, lessonId: string): number {
+  if (typeof window === 'undefined' || !sub) return 0;
+  const next = getAttemptCount(sub, lessonId) + 1;
+  try {
+    localStorage.setItem(`${ATTEMPTS_PREFIX}${sub}_${lessonId}`, String(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function getAttemptCount(sub: string, lessonId: string): number {
+  if (typeof window === 'undefined' || !sub) return 0;
+  try {
+    const raw = localStorage.getItem(`${ATTEMPTS_PREFIX}${sub}_${lessonId}`);
+    const n = raw ? parseInt(raw, 10) : 0;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function getAllAttempts(sub: string): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (typeof window === 'undefined' || !sub) return out;
+  try {
+    const prefix = `${ATTEMPTS_PREFIX}${sub}_`;
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(prefix)) {
+        const lessonId = key.slice(prefix.length);
+        const n = parseInt(localStorage.getItem(key) || '0', 10);
+        if (lessonId && Number.isFinite(n) && n > 0) out[lessonId] = n;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return out;
+}
+
+/** Penalty for one exercise: 0.1 per attempt beyond the first 3. */
+export function penaltyForAttempts(attempts: number): number {
+  const extra = Math.max(0, attempts - FREE_ATTEMPTS);
+  return Math.round(extra * PENALTY_PER_EXTRA_ATTEMPT * 10) / 10;
+}
+
+/** Total penalty across all exercises, in integer tenths to avoid float drift. */
+export function getTotalPenaltyTenths(attempts: Record<string, number>): number {
+  return Object.values(attempts).reduce(
+    (sum, n) => sum + Math.max(0, n - FREE_ATTEMPTS),
+    0
+  );
+}
+
+export function getTotalPenalty(attempts: Record<string, number>): number {
+  return getTotalPenaltyTenths(attempts) / 10;
+}
+
+/**
+ * Wipe ALL local state for a student (session, completed lessons, drafts,
+ * attempt counts). Called after the full assignment is submitted so the next
+ * student on this device starts fresh.
  */
 export function clearAllLocalState(sub?: string): void {
   if (typeof window === 'undefined') return;
@@ -126,11 +201,11 @@ export function clearAllLocalState(sub?: string): void {
     localStorage.removeItem(AUTH_STORAGE_KEY);
     if (userSub) {
       localStorage.removeItem(`${PROGRESS_PREFIX}${userSub}`);
-      const prefix = `${DRAFT_PREFIX}${userSub}_`;
+      const prefixes = [`${DRAFT_PREFIX}${userSub}_`, `${ATTEMPTS_PREFIX}${userSub}_`];
       const keys: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const key = localStorage.key(i);
-        if (key?.startsWith(prefix)) keys.push(key);
+        if (key && prefixes.some((p) => key.startsWith(p))) keys.push(key);
       }
       keys.forEach((k) => localStorage.removeItem(k));
     }

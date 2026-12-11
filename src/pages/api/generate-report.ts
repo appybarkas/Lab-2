@@ -32,10 +32,22 @@ export const POST: APIRoute = async ({ request }) => {
       ? body.completedLessons.map((x: unknown) => String(x))
       : [];
 
+    // Source snapshot printed in the PDF appendix (file structure + code).
+    // Sanitized: only {path, content} string pairs, capped count/size.
+    const files: { path: string; content: string }[] = [];
+    if (Array.isArray(body?.files)) {
+      for (const f of body.files.slice(0, 20)) {
+        const path = String((f as { path?: unknown })?.path || '').slice(0, 200);
+        const content = String((f as { content?: unknown })?.content || '').slice(0, 100_000);
+        if (path) files.push({ path, content });
+      }
+    }
+
     const pdfBuffer = await generateNonEditableReportPdf({
       user,
       grade,
       completedLessons,
+      files,
     });
 
     return new Response(new Uint8Array(pdfBuffer), {

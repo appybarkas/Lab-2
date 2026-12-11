@@ -6,6 +6,64 @@ focus: /main.js
 import { ExerciseGate } from '../../../../../components/ExerciseGate';
 
 # Variables & Data Types
+## Start here: the big picture (beginners)
+
+Welcome! This is your very first JavaScript lesson, so we will go slowly and assume you have never written code before.
+
+Think of a **variable** as a labelled box. You put a value inside the box, write a name on the box, and later you can open the box by using its name. Programs need boxes because they must remember things — a student's name, a score, whether a light is on — and use those things again later.
+
+### Words to know first
+
+- **Variable**: a named box that stores a value.
+- **Value**: the actual piece of information inside the box, such as the text `Paris` or the number `42`.
+- **Declare**: to create a new variable for the first time.
+- **Assign**: to put a value into a variable. The `=` sign means "store this value in that box".
+- **String**: text. Strings are written inside quotes, like `'hello'`.
+- **Number**: a value used for maths, like `7` or `3.5`.
+- **Boolean**: a value that is only ever `true` or `false` — like a light switch that is either on or off.
+- **`console.log(...)`**: a command that prints a value so you can see it while you learn. It is your magnifying glass.
+
+### A tiny worked example
+
+```js
+const city = 'Paris';
+let population = 2100000;
+const isCapital = true;
+
+console.log(city);        // prints: Paris
+console.log(population);  // prints: 2100000
+console.log(isCapital);   // prints: true
+```
+
+Walk through it line by line:
+
+1. `const city = 'Paris';` creates a box named `city` holding the text `Paris`. We use `const` because we never plan to change it.
+2. `let population = 2100000;` creates a box named `population`. We use `let` because a population can change over time, so we may want to update it later.
+3. `const isCapital = true;` stores the boolean `true`.
+4. Each `console.log(...)` line prints the value inside that box.
+
+Rule of thumb: use `const` by default. Only use `let` when you know the value must change later.
+
+### How to run and check your work
+
+- Your code lives in the `main.js` file in the editor on the right.
+- Press the **Run** button (or use the terminal) to execute it, then read what `console.log` printed.
+- At the end of this lesson, click **Run & Evaluate Exercise**. It checks your variables one by one and tells you exactly what is wrong, if anything. You get 3 free attempts per exercise; after that, each extra attempt deducts 0.1 marks — so read the feedback carefully before re-trying.
+
+### Common beginner mistakes
+
+- Forgetting quotes around text: `const city = Paris;` fails because JavaScript thinks `Paris` is a box name. Text needs quotes: `'Paris'`.
+- Trying to change a `const`: `const age = 20; age = 21;` is an error. Use `let` for values that change.
+- Misspelling a name later: `city` and `City` are different boxes. JavaScript is case-sensitive.
+- Forgetting the semicolon at the end of a line is usually forgiven, but writing it always is a good habit.
+
+### Quick recap
+
+- You can now create a variable with `const` or `let` and store a string, number, or boolean in it.
+- You can print a value with `console.log(...)` to check what is inside a box.
+- You know to pick `const` unless the value must change.
+
+Now read the short reference below, then try the Coding Exercise.
 
 In JavaScript, **variables** store data values. Modern JavaScript uses two main keywords to declare variables:
 

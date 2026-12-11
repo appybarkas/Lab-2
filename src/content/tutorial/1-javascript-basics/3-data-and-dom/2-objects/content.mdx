@@ -6,6 +6,53 @@ focus: /main.js
 import { ExerciseGate } from '../../../../../components/ExerciseGate';
 
 # Objects & Destructuring
+## Start here: the big picture (beginners)
+
+An array is a numbered list. An **object** is a labelled collection: instead of positions `0, 1, 2`, each value has a **name** (a key). Objects are how JavaScript groups related facts about one thing — a student has a name *and* an age *and* a score; a book has a title *and* an author *and* a page count.
+
+Think of an object as a form with labelled fields, or a dictionary where each word (key) maps to a meaning (value).
+
+### Words to know first
+
+- **Object**: a collection of key–value pairs written in curly braces `{ }`.
+- **Property**: one key–value pair inside an object, like `title: 'Dune'`.
+- **Key**: the label/name of a property. Keys are usually written without quotes.
+- **Dot notation**: reading a property with a dot, like `book.title`.
+- **Method**: a property whose value is a function — an action the object can do, like `increment()`.
+- **`this`**: inside a method, `this` means "this object itself", so `this.score` reads the object's own `score` property.
+- **Destructuring**: unpacking properties into variables in one line, like `const { title } = book;`.
+
+### A tiny worked example
+
+```js
+const book = {
+  title: 'Dune',
+  pages: 412,
+  describe() {
+    return `${this.title} has ${this.pages} pages.`;
+  },
+};
+
+console.log(book.title);       // prints: Dune
+console.log(book.describe());  // prints: Dune has 412 pages.
+```
+
+Line by line: the object groups two facts (`title`, `pages`) and one action (`describe`). `book.title` uses dot notation to read the `title` property. Inside `describe`, `this.title` means "the title property of this very object". Calling `book.describe()` runs the method and returns the sentence.
+
+### Common beginner mistakes
+
+- Reading a property that does not exist: `book.author` when there is no `author` key gives `undefined` — check your spelling of keys.
+- Using `this` in an arrow-function method and wondering why it is wrong: inside methods that rely on `this`, use the normal method syntax shown above.
+- Forgetting commas between properties: each pair except the last needs a comma.
+- Confusing objects with arrays: use an object when items have *names*; use an array when items have an *order*.
+
+### Quick recap
+
+- You can now create an object with named properties and read them with dot notation.
+- You know a method is a function stored in a property, and `this` refers to the object itself.
+- You have seen destructuring unpack properties into variables.
+
+Now read the short reference below, then try the Coding Exercise.
 
 Objects group related properties and methods using key-value pairs:
 

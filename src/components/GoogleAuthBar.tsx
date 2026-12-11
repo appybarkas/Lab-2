@@ -39,6 +39,11 @@ export function GoogleAuthBar() {
   // NO password is ever collected.
   const [dummyStep, setDummyStep] = useState<'closed' | 'email' | 'confirm'>('closed');
   const [dummyEmail, setDummyEmail] = useState('');
+  const [dummyName, setDummyName] = useState('');
+  const [dummyRollNo, setDummyRollNo] = useState('');
+  // Profile step for signed-in users without a roll number (real Google flow).
+  const [profileName, setProfileName] = useState('');
+  const [profileRollNo, setProfileRollNo] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const gsiBtnRef = useRef<HTMLDivElement>(null);
@@ -180,6 +185,8 @@ export function GoogleAuthBar() {
   const closeDummy = () => {
     setDummyStep('closed');
     setDummyEmail('');
+    setDummyName('');
+    setDummyRollNo('');
     setError('');
   };
 
@@ -191,8 +198,52 @@ export function GoogleAuthBar() {
       setError('Please enter a valid email address.');
       return;
     }
+    if (!dummyRollNo.trim()) {
+      setError('Please enter your roll number.');
+      return;
+    }
     setDummyEmail(email);
+    setDummyName(dummyName.trim());
+    setDummyRollNo(dummyRollNo.trim());
     setDummyStep('confirm');
+  };
+
+  // Prefill the profile-step name from the signed-in (Google) account name.
+  useEffect(() => {
+    if (user && !user.rollNo) {
+      setProfileName(user.name || '');
+      setProfileRollNo('');
+    }
+  }, [user?.sub, user?.rollNo]);
+
+  const handleProfileSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    if (!profileRollNo.trim()) {
+      setError('Please enter your roll number.');
+      return;
+    }
+    const { sessionToken } = getAuthState();
+    if (!sessionToken) return;
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/profile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({ name: profileName.trim(), rollNo: profileRollNo.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not save your roll number');
+      setAuthState({ user: data.user, sessionToken: data.sessionToken });
+      void enterAppFullscreen();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save your roll number');
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleDummyConfirm = async () => {
@@ -204,8 +255,9 @@ export function GoogleAuthBar() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           demoMode: true,
-          name: deriveName(dummyEmail),
+          name: dummyName.trim() || deriveName(dummyEmail),
           email: dummyEmail,
+          rollNo: dummyRollNo.trim(),
         }),
       });
       const data = await res.json();
@@ -232,8 +284,64 @@ export function GoogleAuthBar() {
   };
 
   if (user) {
+    const needsProfile = !user.rollNo;
     return (
       <div className="flex items-center gap-3 text-sm">
+        {needsProfile && (
+          <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+            <form
+              onSubmit={handleProfileSubmit}
+              className="w-full max-w-[400px] rounded-2xl bg-white text-slate-900 shadow-2xl p-8"
+            >
+              <h2 className="text-xl font-bold text-center m-0">Almost there!</h2>
+              <p className="text-sm text-center text-slate-600 mt-2 mb-6">
+                Signed in as {user.email}. Please confirm your name and roll number — they are
+                printed on your final PDF report.
+              </p>
+              <label className="block text-sm text-slate-700 mb-1" htmlFor="profile-name">
+                Full name
+              </label>
+              <input
+                id="profile-name"
+                type="text"
+                required
+                autoFocus
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-md border border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none text-sm mb-4"
+              />
+              <label className="block text-sm text-slate-700 mb-1" htmlFor="profile-roll">
+                Roll number
+              </label>
+              <input
+                id="profile-roll"
+                type="text"
+                required
+                placeholder="e.g. 21CS1042"
+                value={profileRollNo}
+                onChange={(e) => setProfileRollNo(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-md border border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none text-sm"
+              />
+              {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
+              <div className="flex items-center justify-between mt-6">
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  className="text-sm font-medium text-slate-500 hover:bg-slate-100 px-4 py-2 rounded-full cursor-pointer"
+                >
+                  Sign out
+                </button>
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="px-5 py-2 rounded-full text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {loading ? 'Saving...' : 'Continue to Lab'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )}
         <span className="hidden md:inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
           Progress: {completedCount}/{CURRICULUM_LESSONS.length}
         </span>
@@ -248,6 +356,11 @@ export function GoogleAuthBar() {
           <span className="font-medium max-w-[160px] truncate" title={user.email}>
             {user.email}
           </span>
+          {user.rollNo && (
+            <span className="hidden lg:inline text-xs text-slate-500 dark:text-slate-400" title="Roll number">
+              · {user.rollNo}
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -394,8 +507,33 @@ export function GoogleAuthBar() {
                   onChange={(e) => setDummyEmail(e.target.value)}
                   className="w-full px-3 py-2.5 rounded-md border border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none text-sm"
                 />
+                <label className="block text-sm text-slate-700 mb-1 mt-4" htmlFor="dummy-name">
+                  Full name
+                </label>
+                <input
+                  id="dummy-name"
+                  type="text"
+                  required
+                  placeholder="Your full name"
+                  value={dummyName}
+                  onChange={(e) => setDummyName(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-md border border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none text-sm"
+                />
+                <label className="block text-sm text-slate-700 mb-1 mt-4" htmlFor="dummy-roll">
+                  Roll number
+                </label>
+                <input
+                  id="dummy-roll"
+                  type="text"
+                  required
+                  placeholder="e.g. 21CS1042"
+                  value={dummyRollNo}
+                  onChange={(e) => setDummyRollNo(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-md border border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none text-sm"
+                />
                 <p className="text-xs text-slate-500 mt-2">
-                  Use your Google Account email. No password is asked for.
+                  Use your Google Account email. No password is asked for. Your name and roll
+                  number are printed on your final PDF report.
                 </p>
                 {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
                 <div className="flex justify-end mt-6">
@@ -430,10 +568,11 @@ export function GoogleAuthBar() {
                   </svg>
                 </div>
                 <div className="w-12 h-12 mx-auto rounded-full bg-blue-600 text-white flex items-center justify-center text-lg font-medium">
-                  {deriveName(dummyEmail).charAt(0).toUpperCase()}
+                  {(dummyName.trim() || deriveName(dummyEmail)).charAt(0).toUpperCase()}
                 </div>
-                <h2 className="text-xl font-normal mt-3 mb-1">Hi, {deriveName(dummyEmail)}!</h2>
+                <h2 className="text-xl font-normal mt-3 mb-1">Hi, {dummyName.trim() || deriveName(dummyEmail)}!</h2>
                 <p className="text-sm text-slate-600 m-0">{dummyEmail}</p>
+                <p className="text-sm text-slate-600 m-0 mt-1">Roll No: {dummyRollNo}</p>
                 <p className="text-sm text-slate-600 mt-4 mb-6">Continue to Lab 2 with this account?</p>
                 {error && <p className="text-xs text-red-600 mb-3">{error}</p>}
                 <div className="flex items-center justify-between">

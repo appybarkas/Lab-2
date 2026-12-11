@@ -15,6 +15,9 @@ export interface AuthUser {
   sub: string;
   email: string;
   name: string;
+  /** Student roll number, collected at login (dummy flow) or via the profile
+   *  step (real Google flow, which has no roll number). Printed in the PDF. */
+  rollNo?: string;
   picture?: string;
   provider: 'google' | 'google-demo';
   iat: number;
@@ -33,9 +36,17 @@ export interface GradeCriterionResult {
 export interface SignedGradePayload {
   sub: string;
   email: string;
+  /** Raw Playwright project score (server-computed, trusted). */
   score: number;
   maxScore: number;
   criteria: GradeCriterionResult[];
+  /** Attempts penalty: 0.1 deducted per attempt beyond 3 per exercise,
+   *  summed over all lessons (client-tracked counts, see AGENTS.md §7). */
+  penalty?: number;
+  /** score - penalty, floored at 0, rounded to 1 decimal. */
+  finalScore?: number;
+  /** Per-lesson attempt counts ("turns") at grading time. */
+  attempts?: Record<string, number>;
   gradedAt: string;
   exp: number;
 }

@@ -1,0 +1,79 @@
+---
+type: lesson
+title: Arrow Functions
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Arrow Functions
+## Start here: the big picture (beginners)
+
+In the last lesson you wrote functions the long way. An **arrow function** is a shorter way to write the same thing — less typing, same job. You will mostly meet arrow functions when passing a small function *into* another function (called a **callback**), where the short form keeps your code tidy.
+
+Think of it as shorthand: `function` keyword and `return` are dropped when the job is a single expression.
+
+### Words to know first
+
+- **Arrow function**: a compact function written with `=>`, like `(n) => n * 2`.
+- **Implicit return**: when there are no curly braces, the single expression after `=>` is returned automatically — no `return` keyword needed.
+- **Callback**: a function you pass *into* another function to be run later, like the small function inside `.map(...)`.
+- **Parameter**: an input slot of the function, written before the arrow.
+
+### A tiny worked example
+
+```js
+const triple = (n) => n * 3;
+const shout = (word) => word.toUpperCase();
+
+console.log(triple(4));     // prints: 12
+console.log(shout('hey'));  // prints: HEY
+```
+
+Line by line: `triple` is a variable holding a function. When called with `4`, it evaluates `4 * 3` and — because there are no braces — returns that value automatically. `shout` does the same with text. Compare with the long form: `function triple(n) { return n * 3; }` means exactly the same thing.
+
+If your function needs several steps, use braces — but then you must write `return` yourself:
+
+```js
+const tripleTwice = (n) => {
+  const t = n * 3;
+  return t * 2;
+};
+```
+
+### Common beginner mistakes
+
+- Using braces but forgetting `return`: with `{ }`, nothing is returned automatically, so the caller gets `undefined`.
+- Forgetting the arrow itself: `(n) n * 3` is not valid. The `=>` is required.
+- Confusing `=` with `=>`: assignment stores a value; the arrow defines a function.
+- Thinking arrow functions are a different kind of function with different behaviour for everything — for this course, treat them as shorthand for the same job.
+
+### Quick recap
+
+- You can now write a one-line arrow function with an implicit return.
+- You know that braces mean you must write `return` yourself.
+- You have seen arrow functions used as callbacks inside `.map(...)`.
+
+Now read the short reference below, then try the Coding Exercise.
+
+Arrow functions are a shorter way to write functions, especially useful for callbacks:
+
+```js
+const add = (a, b) => a + b;              // implicit return (no braces, no return keyword)
+const greet = name => `Hello, ${name}!`;  // single parameter: parentheses optional
+const inc = n => {                        // block body: needs an explicit return
+  return n + 1;
+};
+```
+
+- **Implicit return:** with no braces, the expression after `=>` is returned automatically.
+- **Callbacks:** `[1, 2, 3].map(n => n * 2)` — the arrow function is passed as the callback.
+- **`this` difference:** arrow functions do not have their own `this`; they use the `this` from the surrounding scope. (Use regular functions for object methods that rely on `this`.)
+
+## Coding Exercise
+
+In `main.js`:
+
+1. Rewrite `greet(name)` as an **arrow function with an implicit return** so `greet('Sam')` returns `Hello, Sam!`.
+2. Rewrite `doubleAll(nums)` as an **arrow function** that returns `nums.map(...)` using an arrow callback that doubles each number.
+
+<ExerciseGate client:load lessonId="arrow-functions" />

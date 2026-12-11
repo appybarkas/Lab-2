@@ -6,6 +6,41 @@ focus: /main.js
 import { CalculatorGrader } from '../../../../../components/CalculatorGrader';
 
 # Step 3: Calculator JavaScript Logic & Final Evaluation
+## Start here: the big picture (beginners)
+
+Your calculator has a skeleton (HTML) and clothes (CSS), but it does nothing yet. This final step adds the brain: **JavaScript** that reacts to button clicks, remembers what you typed, does the maths, and updates the display. Then you will grade your app with an automated tester and download your project report.
+
+Think of this step as wiring a real calculator: pressing a key sends a signal, the machine remembers the number so far, and pressing `=` finishes the calculation.
+
+### Words to know first
+
+- **State**: the values your app remembers between clicks — here, the number being typed, the previous number, and the chosen operator.
+- **Event listener**: code that waits for clicks (you met this in the DOM lesson) and runs a function each time a button is pressed.
+- **Display update**: writing the current value into the `#display` element so the user can see it. If you forget this, the calculator "works" invisibly.
+- **Edge case**: an unusual input that can break naive code — here, dividing by zero, or pressing `.` twice in one number.
+
+### How the logic fits together
+
+1. Keep three pieces of state: `currentInput` (what is being typed, starting at `'0'`), `previousInput`, and `operator`.
+2. Listen for clicks on every button inside `.buttons`, and read the clicked button's text to know which key it was.
+3. Digits and `.` append to `currentInput` (but only one decimal point per number). An operator stores itself and moves `currentInput` into `previousInput` — computing any pending result first. `=` computes `previousInput` operator `currentInput` and shows the answer. `C` resets everything.
+4. Guard the edge cases: dividing by `0` shows `'Error'` instead of crashing, and the display is refreshed after every click.
+
+Try your calculator in the preview as you build: type `12 + 8 =` and check it shows `20` before you grade.
+
+### Common beginner mistakes
+
+- Forgetting to update the display after a click — the maths may be right, but the user sees nothing change.
+- Allowing two decimal points in one number (`1..2`), which later breaks number parsing.
+- Crashing on division by zero instead of showing `'Error'`.
+- Forgetting to reset state on `C`, so old numbers leak into the next calculation.
+- Grading before testing in the preview — the automated grader clicks your real buttons, so test like a user first.
+
+### Quick recap
+
+- You can now wire clicks to state changes, compute results on `=`, reset on `C`, and handle edge cases — then prove it with the automated grader and PDF report below.
+
+Now read the short reference below, then try the Coding Exercise.
 
 Now bring your calculator to life in `main.js`!
 

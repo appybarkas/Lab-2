@@ -6,6 +6,43 @@ focus: /index.html
 import { ExerciseGate } from '../../../../../components/ExerciseGate';
 
 # Step 1: Calculator HTML Structure
+## Start here: the big picture (beginners)
+
+Welcome to the project part of the course! You will build a working calculator in three steps: **HTML** for its structure, **CSS** for its looks, and **JavaScript** for its behaviour. This first step is only about structure — no colours, no logic yet.
+
+Think of HTML as the skeleton of a page: it decides what parts exist and where they sit, like the frame of a house before paint and wiring.
+
+### Words to know first
+
+- **HTML**: the language that describes a page's structure using tags.
+- **Tag**: a marker in angle brackets, such as `<div>` or `<button>`, that labels a piece of content.
+- **Element**: one tagged piece of the page, like the display screen or a single button.
+- **`id`**: a unique name for *one* element (for example `id="display"`). No two elements may share the same id.
+- **`class`**: a shared label for a *group* of elements (for example `class="buttons"` on the container holding all buttons).
+- **Container**: an element that holds other elements inside it, like a box inside a box.
+
+### What you are building
+
+Your calculator needs three kinds of parts:
+
+1. An outer container with `class="calculator"` that holds everything.
+2. A display screen with `id="display"` showing `0` at the start — this is where numbers appear.
+3. A buttons area with `class="buttons"` holding one `<button>` for each key: digits `0` to `9`, operators `+`, `-`, `*`, `/`, plus `.`, `C` (clear), and `=` (equals).
+
+Each button's visible text matters: the JavaScript in Step 3 will read the clicked button's text to know what was pressed, so labels must be exactly those characters.
+
+### Common beginner mistakes
+
+- Giving two elements the same `id`. Ids must be unique; use `class` for shared styling groups.
+- Forgetting a button, or typing a label wrong (for example `x` instead of `*` for multiply).
+- Leaving a `<div>` unclosed, which swallows everything after it into the wrong container.
+- Putting buttons outside the `.buttons` container — Step 2's grid layout expects them inside it.
+
+### Quick recap
+
+- You can now describe the calculator's skeleton: container, display, and a full set of labelled buttons.
+
+Now read the short reference below, then try the Coding Exercise.
 
 Welcome to the **Calculator App Project**! We will build a complete, interactive calculator using **HTML**, **CSS**, and **JavaScript**.
 

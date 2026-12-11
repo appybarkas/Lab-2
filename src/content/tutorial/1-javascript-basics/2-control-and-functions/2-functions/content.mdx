@@ -6,6 +6,46 @@ focus: /main.js
 import { ExerciseGate } from '../../../../../components/ExerciseGate';
 
 # Functions & Scope
+## Start here: the big picture (beginners)
+
+A **function** is a reusable mini-program: you give it some inputs, it does some steps, and it hands back a result. Instead of copying the same calculation everywhere, you write it once as a function and *call* it whenever you need it — like a recipe you can cook again and again, or a vending machine: put in coins (inputs), press a button (call), get a snack (result).
+
+### Words to know first
+
+- **Parameter**: a named input slot in the function's definition, like `a` and `b` in `function add(a, b)`.
+- **Argument**: the actual value you pass in when you call the function, like the `2` and `3` in `add(2, 3)`.
+- **Call**: running the function by writing its name followed by brackets, such as `add(2, 3)`.
+- **`return`**: the command that hands a value back to whoever called the function. Without `return`, the caller gets `undefined` (nothing).
+- **Scope**: where a variable is visible. Variables created *inside* a function only exist inside that function.
+
+### A tiny worked example
+
+```js
+function square(n) {
+  return n * n;
+}
+
+const result = square(5);
+console.log(result);  // prints: 25
+```
+
+Line by line: the first block *defines* the function — it does not run yet. It says: "when called with a value for `n`, multiply `n` by itself and return the answer." Then `square(5)` *calls* it with the argument `5`, so `n` becomes `5`, `5 * 5` is `25`, and `return` hands `25` back. We store that in `result` and print it.
+
+Note the difference between `return` and `console.log`: `return` gives the value to your code so it can be used; `console.log` only shows it on screen.
+
+### Common beginner mistakes
+
+- Forgetting `return`: the function runs, but the caller receives `undefined`. If your result prints as `undefined`, check for a missing `return`.
+- Using `console.log` inside the function instead of `return` when the exercise expects a returned value — printing is not returning.
+- Calling without brackets: writing `square` instead of `square(5)` just refers to the function; it does not run it.
+- Expecting variables from inside the function to be visible outside it. They are scoped to the function and disappear when it finishes.
+
+### Quick recap
+
+- You can now define a function with parameters, call it with arguments, and hand a result back with `return`.
+- You know that `return` and `console.log` do different jobs.
+
+Now read the short reference below, then try the Coding Exercise.
 
 Functions package reusable logic that accepts **parameters** and returns a **result**:
 

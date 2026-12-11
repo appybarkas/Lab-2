@@ -1,0 +1,79 @@
+---
+type: lesson
+title: Async/Await
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Async & Await
+## Start here: the big picture (beginners)
+
+Promises work, but chains of `.then(...)` can get messy to read. **`async` / `await`** is a friendlier way to write the same asynchronous code so it reads like normal step-by-step instructions: "wait for this, then do that". Under the hood it uses promises — you are just writing them in a clearer style.
+
+Think of `await` as pausing *one* recipe step until the water boils, while the rest of the kitchen keeps working. Only that one function pauses; the page does not freeze.
+
+### Words to know first
+
+- **`async` function**: a function declared with the `async` keyword. It always returns a promise, even if you just `return` a plain value.
+- **`await`**: a keyword used inside an `async` function meaning "pause here until this promise settles, then continue with its value".
+- **Settles**: a promise finishes — either fulfilled (success) or rejected (failure).
+- **`try` / `catch`**: a safety net. Code in `try` runs normally; if an error happens, `catch` runs instead of crashing.
+
+### A tiny worked example
+
+```js
+async function loadGreeting() {
+  const name = await Promise.resolve('Asha');
+  return `Hello, ${name}!`;
+}
+
+console.log(typeof loadGreeting());  // prints: object  (it is a promise!)
+```
+
+Step by step: `loadGreeting` is declared `async`, so calling it returns a promise. Inside, `await Promise.resolve('Asha')` pauses until the value arrives, then `name` becomes `'Asha'`, and the function returns the greeting — which the async wrapper turns into a fulfilled promise. Reading it top to bottom feels like ordinary sequential code.
+
+### Common beginner mistakes
+
+- Using `await` outside an `async` function — that is a syntax error. `await` is only allowed inside `async` functions.
+- Forgetting `await` and then treating a promise like a plain value: without `await`, `const name = Promise.resolve('Asha')` gives you a promise object, not the text `'Asha'`.
+- Forgetting that `async` functions always return a promise, even when you `return` a simple value.
+- No `try`/`catch` around risky awaits, so a rejection crashes the flow instead of being handled.
+
+### Quick recap
+
+- You can now write an `async` function, pause inside it with `await`, and guard failures with `try`/`catch`.
+
+Now read the short reference below, then try the Coding Exercise.
+
+`async`/`await` is modern syntax built on promises that reads like normal sequential code:
+
+```js
+async function getUser() {
+  const response = await fetch('/api/user'); // pauses here until the promise settles
+  return response;                            // async functions always return a promise
+}
+```
+
+- **`async`** before a function makes it return a promise automatically — even a plain `return` value is wrapped in a resolved promise.
+- **`await`** pauses execution of that function until the promise settles, then continues with the resolved value. It can only be used inside an `async` function.
+- **Errors:** a rejected promise (or a thrown error) inside an `async` function rejects its returned promise — handle it with `try/catch` around the `await`, or `.catch()` on the returned promise.
+
+```js
+async function safeFetch() {
+  try {
+    return await Promise.reject(new Error('Network error'));
+  } catch {
+    return 'fallback';
+  }
+}
+```
+
+## Coding Exercise
+
+In `main.js` (a working `delay(ms)` helper is provided):
+
+1. `waitAndGreet(name)` — make it an **`async`** function that `await`s `delay(10)`, then returns `` `Hello, ${name}!` ``.
+2. `getValue()` — make it **`async`**, `await` `Promise.resolve(42)`, and return the value.
+3. `safeFetch()` — make it **`async`** and use **`try/catch`**: try to `await` `Promise.reject(new Error('Network error'))`, and return `'fallback'` from the `catch` block.
+
+<ExerciseGate client:load lessonId="async-await" />

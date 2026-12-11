@@ -6,6 +6,41 @@ focus: /style.css
 import { ExerciseGate } from '../../../../../components/ExerciseGate';
 
 # Step 2: Calculator CSS Styling
+## Start here: the big picture (beginners)
+
+Your calculator's HTML skeleton exists, but it looks plain. **CSS** is the language that controls appearance: colours, sizes, spacing, and layout. If HTML is the skeleton, CSS is the clothing and hairstyle.
+
+In this step you will centre the calculator on the page, make the display readable, and arrange the buttons in a neat grid using **CSS Grid** — rows and columns, like a spreadsheet.
+
+### Words to know first
+
+- **CSS**: the language that styles HTML elements (colours, fonts, spacing, layout).
+- **Selector**: the part that chooses *which* elements to style. A tag selector (`button`) picks all buttons; `.buttons` picks elements with that class; `#display` picks the one element with that id.
+- **Property**: a style setting, like `background` or `padding`, followed by a colon and a value: `padding: 12px;`.
+- **Rule**: a selector plus a block of properties in curly braces that apply those styles.
+- **Grid**: a layout system of rows and columns. `grid-template-columns: repeat(4, 1fr);` means four equal columns (`1fr` = one equal share).
+- **`gap`**: the space between grid items.
+- **Padding**: space *inside* an element, between its border and its content.
+
+### What you are aiming for
+
+- The whole calculator centred on the page (Flexbox on `body` is the standard trick).
+- A dark display bar with light, right-aligned, monospace text and comfortable padding, so numbers are easy to read.
+- Buttons in a 4-column grid with small gaps, rounded corners, and a hover effect (style change when the mouse is over a button).
+- Operators and the equals button visually distinct from the digit buttons.
+
+### Common beginner mistakes
+
+- Forgetting the dot or hash: `.buttons` (class) and `#display` (id) are different selectors — mixing them up means your styles silently do not apply.
+- Missing closing braces or semicolons, which can break every rule after it.
+- Applying `display: grid` to the wrong element: the grid belongs on `.buttons`, the container — not on each button.
+- Expecting CSS to change behaviour: CSS only changes looks. Clicks and maths are JavaScript's job (next step).
+
+### Quick recap
+
+- You can now target elements with tag, class, and id selectors, and lay buttons out in a 4-column grid.
+
+Now read the short reference below, then try the Coding Exercise.
 
 Now that the HTML structure is ready, let's style the calculator in `style.css` using **CSS Grid**:
 

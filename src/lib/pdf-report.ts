@@ -12,22 +12,48 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
+export interface ReportSourceFile {
+  path: string;
+  content: string;
+}
+
+/** Hard-wrap long lines so code fits the fixed-width PDF page. */
+function wrapCodeLines(content: string, maxChars = 95): string[] {
+  const out: string[] = [];
+  for (const raw of content.replace(/\t/g, '  ').split('\n')) {
+    if (raw.length <= maxChars) {
+      out.push(raw);
+    } else {
+      for (let i = 0; i < raw.length; i += maxChars) out.push(raw.slice(i, i + maxChars));
+    }
+  }
+  return out.length ? out : [''];
+}
+
 export async function generateNonEditableReportPdf(params: {
   user: AuthUser;
   grade: SignedGradePayload;
   completedLessons: string[];
+  /** Submitted source snapshot printed as a PDF appendix (structure + code). */
+  files?: ReportSourceFile[];
 }): Promise<Buffer> {
-  const { user, grade, completedLessons } = params;
+  const { user, grade, completedLessons, files = [] } = params;
   const issuedAt = new Date().toISOString();
+  const penalty = grade.penalty ?? 0;
+  const finalScore = grade.finalScore ?? grade.score;
+  const attempts = grade.attempts ?? {};
   const verificationHash = computeVerificationHash({
     sub: user.sub,
     email: user.email,
+    rollNo: user.rollNo || '',
     score: grade.score,
+    penalty,
+    finalScore,
     gradedAt: grade.gradedAt,
     issuedAt,
   });
 
-  const watermarkText = `GOOGLE AUTH: ${user.email} • ID: ${user.sub} • GRADE: ${grade.score}/${grade.maxScore}`;
+  const watermarkText = `GOOGLE AUTH: ${user.email} • ROLL: ${user.rollNo || '-'} • ID: ${user.sub} • FINAL GRADE: ${finalScore}/${grade.maxScore}`;
 
   const criteriaRows = grade.criteria
     .map(
@@ -134,11 +160,11 @@ export async function generateNonEditableReportPdf(params: {
             Final Grade
           </div>
           <div style="font-size: 34px; font-weight: 800; line-height: 1.15; margin-top: 2px; color: ${
-            grade.score >= 4 ? '#4ade80' : grade.score >= 3 ? '#facc15' : '#f87171'
+            finalScore >= 4 ? '#4ade80' : finalScore >= 3 ? '#facc15' : '#f87171'
           };">
-            ${grade.score} / ${grade.maxScore}
+            ${finalScore} / ${grade.maxScore}
           </div>
-          <div style="font-size: 10px; color: #cbd5e1; margin-top: 2px;">Playwright Verified</div>
+          <div style="font-size: 10px; color: #cbd5e1; margin-top: 2px;">Playwright Verified${penalty > 0 ? ` · Raw ${grade.score} − ${penalty.toFixed(1)} penalty` : ''}</div>
         </div>
       </div>
 
@@ -156,10 +182,55 @@ export async function generateNonEditableReportPdf(params: {
           <div style="font-size: 12px; font-family: monospace; color: #334155; margin-top: 2px;">${escapeHtml(user.sub)}</div>
         </div>
         <div>
+          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Roll Number</div>
+          <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">${escapeHtml(user.rollNo || '-')}</div>
+        </div>
+        <div>
           <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Graded Timestamp (UTC)</div>
           <div style="font-size: 12px; font-family: monospace; color: #334155; margin-top: 2px;">${escapeHtml(grade.gradedAt)}</div>
         </div>
+        <div>
+          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Report Issued (UTC)</div>
+          <div style="font-size: 12px; font-family: monospace; color: #334155; margin-top: 2px;">${escapeHtml(issuedAt)}</div>
+        </div>
       </div>
+
+      ${(() => {
+        const rows = Object.entries(attempts)
+          .filter(([, n]) => n > 0)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([id, n]) => {
+            const excess = Math.max(0, n - 3);
+            return `<tr>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #e2e8f0; font-family: monospace; font-size: 12px; color: #0f172a;">${escapeHtml(id)}</td>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #e2e8f0; text-align: center; font-size: 12px;">${n}</td>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #e2e8f0; text-align: center; font-size: 12px;">${excess}</td>
+              <td style="padding: 7px 12px; border-bottom: 1px solid #e2e8f0; text-align: center; font-size: 12px; font-weight: 700; color: ${excess > 0 ? '#b45309' : '#166534'};">${excess > 0 ? '−' + (excess / 10).toFixed(1) : '0.0'}</td>
+            </tr>`;
+          })
+          .join('');
+        if (!rows) return '';
+        return `
+      <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0 0 10px;">
+        Attempts & Penalty Breakdown (3 free attempts per exercise, −0.1 per extra attempt)
+      </h2>
+      <table style="width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; margin-bottom: 10px;">
+        <thead>
+          <tr style="background: #f1f5f9;">
+            <th style="text-align: left; padding: 8px 12px; font-size: 12px; color: #334155; border-bottom: 1px solid #cbd5e1;">Exercise (lessonId)</th>
+            <th style="text-align: center; padding: 8px 12px; font-size: 12px; color: #334155; border-bottom: 1px solid #cbd5e1; width: 110px;">Attempts</th>
+            <th style="text-align: center; padding: 8px 12px; font-size: 12px; color: #334155; border-bottom: 1px solid #cbd5e1; width: 110px;">Excess</th>
+            <th style="text-align: center; padding: 8px 12px; font-size: 12px; color: #334155; border-bottom: 1px solid #cbd5e1; width: 110px;">Penalty</th>
+          </tr>
+        </thead>
+        <tbody>${rows}</tbody>
+      </table>
+      <div style="font-size: 12px; color: #334155; margin-bottom: 24px;">
+        Project score: <strong>${grade.score} / ${grade.maxScore}</strong> &nbsp;·&nbsp;
+        Attempts penalty: <strong style="color: ${penalty > 0 ? '#b45309' : '#166534'};">−${penalty.toFixed(1)}</strong> &nbsp;·&nbsp;
+        <strong>Final score: ${finalScore} / ${grade.maxScore}</strong>
+      </div>`;
+      })()}
 
       <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0 0 10px;">
         Playwright Automated Evaluation Breakdown (Out of 5)
@@ -203,8 +274,71 @@ export async function generateNonEditableReportPdf(params: {
 </body>
 </html>`;
 
+  // ---- Appendix pages: file structure + submitted source code ----
+  const appendixPagesHtml: string[] = [];
+  if (files.length > 0) {
+    const structureRows = files
+      .map((f) => {
+        const lines = f.content.split('\n').length;
+        const bytes = Buffer.byteLength(f.content, 'utf8');
+        return `<div style="display:flex; justify-content:space-between; padding:8px 12px; border-bottom:1px solid #e2e8f0; font-family: monospace; font-size: 13px;">
+          <span style="color:#0f172a;">${escapeHtml(f.path)}</span>
+          <span style="color:#64748b;">${lines} lines · ${bytes} bytes</span>
+        </div>`;
+      })
+      .join('');
+    const appendixShell = (title: string, body: string) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 794px; height: 1123px; font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, sans-serif; background: #ffffff; color: #0f172a; }
+  .page { position: relative; width: 794px; height: 1123px; padding: 44px 48px; overflow: hidden; }
+  .watermark-layer { position: absolute; inset: 0; z-index: 50; pointer-events: none; background-image: url("data:image/svg+xml,${watermarkSvg}"); background-repeat: repeat; }
+  .content { position: relative; z-index: 10; }
+  .row { display: flex; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; line-height: 16px; }
+  .ln { width: 46px; flex: none; text-align: right; padding-right: 12px; color: #94a3b8; user-select: none; }
+  .lc { white-space: pre; color: #1e293b; }
+</style></head><body><div class="page"><div class="watermark-layer"></div><div class="content">
+  <div style="border-bottom: 3px solid #1e293b; padding-bottom: 14px; margin-bottom: 18px;">
+    <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #2563eb; font-weight: 700;">Appendix — Submitted Source Code</div>
+    <h1 style="margin: 4px 0 0; font-size: 20px; font-weight: 800;">${escapeHtml(title)}</h1>
+    <div style="font-size: 12px; color: #475569; margin-top: 4px;">${escapeHtml(user.name)} · Roll No: ${escapeHtml(user.rollNo || '-')} · ${escapeHtml(user.email)}</div>
+  </div>
+  ${body}
+</div></div></body></html>`;
+
+    appendixPagesHtml.push(
+      appendixShell(
+        'File Structure',
+        `<div style="border:1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">${structureRows}</div>
+         <p style="font-size: 12px; color: #475569; margin-top: 14px;">Source files submitted at grading time, printed verbatim on the following pages.</p>`
+      )
+    );
+
+    const LINES_PER_PAGE = 50;
+    for (const file of files) {
+      const lines = wrapCodeLines(file.content);
+      for (let start = 0; start < lines.length; start += LINES_PER_PAGE) {
+        const chunk = lines.slice(start, start + LINES_PER_PAGE);
+        const pageNo = Math.floor(start / LINES_PER_PAGE) + 1;
+        const pageCount = Math.ceil(lines.length / LINES_PER_PAGE);
+        const rows = chunk
+          .map(
+            (line, i) =>
+              `<div class="row"><span class="ln">${start + i + 1}</span><span class="lc">${escapeHtml(line) || ' '}</span></div>`
+          )
+          .join('');
+        appendixPagesHtml.push(
+          appendixShell(
+            `${file.path} (page ${pageNo}/${pageCount})`,
+            `<div style="border:1px solid #e2e8f0; border-radius: 8px; padding: 12px 0; overflow: hidden;">${rows}</div>`
+          )
+        );
+      }
+    }
+  }
+
   const browser = await chromium.launch({ headless: true });
-  let pngBuffer: Buffer;
+  const pngPages: Buffer[] = [];
   try {
     const context = await browser.newContext({
       viewport: { width: 794, height: 1123 },
@@ -212,7 +346,11 @@ export async function generateNonEditableReportPdf(params: {
     });
     const page = await context.newPage();
     await page.setContent(reportHtml, { waitUntil: 'load' });
-    pngBuffer = await page.screenshot({ type: 'png', fullPage: true });
+    pngPages.push(await page.screenshot({ type: 'png', fullPage: true }));
+    for (const html of appendixPagesHtml) {
+      await page.setContent(html, { waitUntil: 'load' });
+      pngPages.push(await page.screenshot({ type: 'png' }));
+    }
   } finally {
     await browser.close();
   }
@@ -237,7 +375,7 @@ export async function generateNonEditableReportPdf(params: {
       info: {
         Title: `Calculator Project Report - ${user.email}`,
         Author: 'TutorialKit JS & Calculator Lab',
-        Subject: `Grade ${grade.score}/${grade.maxScore} | Hash ${verificationHash}`,
+        Subject: `Final Grade ${finalScore}/${grade.maxScore} (raw ${grade.score}, penalty ${penalty.toFixed(1)}) | Roll ${user.rollNo || '-'} | Hash ${verificationHash}`,
       },
     });
 
@@ -246,8 +384,12 @@ export async function generateNonEditableReportPdf(params: {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    // A4 in PDF points is 595.28 x 841.89
-    doc.image(pngBuffer, 0, 0, { width: 595.28, height: 841.89 });
+    // A4 in PDF points is 595.28 x 841.89. Page 1 = grade report;
+    // following pages = file structure + source code appendix.
+    pngPages.forEach((png, idx) => {
+      if (idx > 0) doc.addPage();
+      doc.image(png, 0, 0, { width: 595.28, height: 841.89 });
+    });
     doc.end();
   });
 }

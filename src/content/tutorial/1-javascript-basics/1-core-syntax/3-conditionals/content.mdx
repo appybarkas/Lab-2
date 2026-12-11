@@ -6,6 +6,46 @@ focus: /main.js
 import { ExerciseGate } from '../../../../../components/ExerciseGate';
 
 # Conditionals & Branching
+## Start here: the big picture (beginners)
+
+Real programs must make decisions: "if the password is correct, let them in; otherwise, show an error." **Conditionals** are how JavaScript makes those decisions. The program asks a yes-or-no question, and depending on the answer, it follows one path or another — like a fork in a road.
+
+### Words to know first
+
+- **Boolean**: a value that is only `true` or `false`. Every condition is a boolean question.
+- **Condition**: the yes-or-no question inside the brackets, such as `temperature > 30`.
+- **Branch**: one possible path of code. `if` is one branch, `else` is the other.
+- **Block**: the code inside curly braces `{ }` that runs when a branch is chosen.
+
+### A tiny worked example
+
+```js
+const temperature = 32;
+
+if (temperature > 30) {
+  console.log('It is hot. Wear sunscreen.');
+} else {
+  console.log('No sunscreen needed.');
+}
+```
+
+Step by step: JavaScript evaluates `temperature > 30`. Since `32 > 30` is `true`, it runs the first block and prints `It is hot. Wear sunscreen.` The `else` block is skipped entirely. If `temperature` were `25`, the question would be `false`, the first block would be skipped, and the `else` block would run instead. Only **one** path ever runs.
+
+With more than two choices, chain questions using `else if`, checking them from top to bottom until one is `true`.
+
+### Common beginner mistakes
+
+- Writing `if (x = 5)` instead of `if (x === 5)`. Single `=` stores a value; it does not ask a question. Always use `===` to compare.
+- Forgetting the curly braces, so only the next single line belongs to the `if` — the rest runs every time.
+- Expecting both branches to run. Exactly one branch runs: the first whose condition is `true`, or the final `else`.
+- Putting a semicolon after the closing bracket of `if (...)` — `if (x > 1); { ... }` breaks the connection between the condition and its block.
+
+### Quick recap
+
+- You can now ask a boolean question with `if`, offer alternatives with `else if` and `else`, and know that exactly one branch runs.
+- You can compare values safely with `===` instead of `=`.
+
+Now read the short reference below, then try the Coding Exercise.
 
 Conditionals let your program make decisions based on boolean expressions:
 

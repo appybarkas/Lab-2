@@ -22,6 +22,26 @@ export const POST: APIRoute = async ({ request }) => {
     const css = String(body?.css || '');
     const js = String(body?.js || '');
 
+    // Attempt counts ("turns") per lesson, tracked client-side. Sanitize:
+    // keep only string keys with positive integer counts (cap each at 999).
+    // Penalty rule: 3 free attempts per exercise; 0.1 deducted per extra
+    // attempt, summed over all exercises. Counts are client-reported (see
+    // AGENTS.md §7 limitation) — the raw project score stays server-trusted.
+    const attempts: Record<string, number> = {};
+    if (body?.attempts && typeof body.attempts === 'object') {
+      for (const [lessonId, raw] of Object.entries(body.attempts as Record<string, unknown>)) {
+        const n = Math.floor(Number(raw));
+        if (lessonId && Number.isFinite(n) && n > 0) {
+          attempts[String(lessonId).slice(0, 64)] = Math.min(n, 999);
+        }
+      }
+    }
+    const penaltyTenths = Object.values(attempts).reduce(
+      (sum, n) => sum + Math.max(0, n - 3),
+      0
+    );
+    const penalty = penaltyTenths / 10;
+
     if (!html.trim() || !js.trim()) {
       return new Response(JSON.stringify({ error: 'Both index.html and main.js are required for grading.' }), {
         status: 400,
@@ -29,15 +49,20 @@ export const POST: APIRoute = async ({ request }) => {
       });
     }
 
-    const report = await gradeCalculatorWithPlaywright({ html, css, js });
+    const graded = await gradeCalculatorWithPlaywright({ html, css, js });
+    const finalScore = Math.max(0, Math.round((graded.score - penalty) * 10) / 10);
+    const report = { ...graded, penalty, finalScore, attempts };
 
     const gradePayload: SignedGradePayload = {
       sub: user.sub,
       email: user.email,
-      score: report.score,
-      maxScore: report.maxScore,
-      criteria: report.criteria,
-      gradedAt: report.gradedAt,
+      score: graded.score,
+      maxScore: graded.maxScore,
+      criteria: graded.criteria,
+      penalty,
+      finalScore,
+      attempts,
+      gradedAt: graded.gradedAt,
       exp: Date.now() + 2 * 60 * 60 * 1000,
     };
 

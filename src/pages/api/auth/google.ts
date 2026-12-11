@@ -63,12 +63,21 @@ export const POST: APIRoute = async ({ request }) => {
           headers: { 'Content-Type': 'application/json' },
         });
       }
+      // Roll number is asked for at login and printed on the PDF report.
+      const rollNo = String(body.rollNo || '').trim();
+      if (!rollNo) {
+        return new Response(JSON.stringify({ error: 'Roll number is required' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
       const now = Date.now();
       const sub = 'demo-' + crypto.createHash('sha256').update(email).digest('hex').slice(0, 16);
       userPayload = {
         sub,
         email,
         name,
+        rollNo,
         provider: 'google-demo',
         iat: now,
         exp: now + 24 * 60 * 60 * 1000,

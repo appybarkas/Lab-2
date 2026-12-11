@@ -1,0 +1,73 @@
+---
+type: lesson
+title: Adding JavaScript with the Script Tag
+focus: /index.html
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Adding JavaScript with the `<script>` Tag
+## Start here: the big picture (beginners)
+
+You have written JavaScript in the editor, but a real web page is an **HTML** file. How does JavaScript get *into* the page so the browser runs it? With a `<script>` tag. This lesson puts JavaScript directly inside the HTML page — the simplest way to connect the two.
+
+Think of the browser as a reader going through your page from top to bottom, like reading a book page by page. When it reaches a `<script>` tag, it stops reading and runs the JavaScript inside, then continues.
+
+### Words to know first
+
+- **HTML**: the language that describes the structure of a web page (headings, buttons, text).
+- **Tag**: a marker in HTML, written in angle brackets, that tells the browser what kind of thing something is.
+- **`<script>` tag**: the HTML tag whose contents are JavaScript code for the browser to run.
+- **`id`**: a unique name given to one element so JavaScript can find exactly that element.
+- **Console**: the browser's message area where `console.log(...)` prints. Open it from your browser's developer tools to see messages.
+
+### A tiny worked example
+
+```html
+<p id="welcome">Welcome</p>
+
+<script>
+  const welcome = document.getElementById('welcome');
+  welcome.textContent = 'Welcome to our lab!';
+  console.log('Script ran successfully');
+</script>
+```
+
+Line by line: the paragraph exists first. Then the script runs: it finds the paragraph by its id, changes its text, and logs a message. Because the script sits *after* the paragraph in the file, the element already exists when the script looks for it.
+
+### Common beginner mistakes
+
+- Placing the script in the `<head>` (top of the file) and then wondering why elements cannot be found: the browser has not read the body yet. Put the script just before the closing `</body>` tag.
+- Misspelling the id in `getElementById` — it must match the HTML exactly, including capitals.
+- Forgetting the closing `</script>` tag, which breaks the rest of the page.
+- Expecting `console.log` output to appear on the page itself. It appears in the console, not on the page.
+
+### Quick recap
+
+- You can now add JavaScript to a page with a `<script>` tag placed just before `</body>`.
+- You can find an element by id and change its text from inside the page.
+
+Now read the short reference below, then try the Coding Exercise.
+
+JavaScript runs in the browser when it is placed inside a `<script>` element in your HTML:
+
+```html
+<script>
+  console.log('Hello from JavaScript!');
+</script>
+```
+
+## Where should the `<script>` tag go?
+
+- **Just before `</body>` (recommended):** the browser reads your HTML top to bottom, so by the time the script runs, every element above it already exists and can be found with `document.getElementById(...)`.
+- **In `<head>`:** the script runs *before* the page body exists, so elements cannot be found yet — avoid this unless you use `defer` (covered in the next lesson).
+
+## Coding Exercise
+
+In `index.html`:
+
+1. Add a `<script>` tag just before `</body>`.
+2. Inside it, find the element with `id="message"` using `document.getElementById('message')`.
+3. Change its text to `Hello from JavaScript!` using `textContent`.
+4. Log a message to the console with `console.log(...)`.
+
+<ExerciseGate client:load lessonId="script-tag-inline" />

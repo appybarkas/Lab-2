@@ -1,0 +1,72 @@
+---
+type: lesson
+title: Promises
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Promises
+## Start here: the big picture (beginners)
+
+Some jobs take time: downloading a file, waiting three seconds, asking a server a question. If JavaScript just stood still waiting, the whole page would freeze. Instead, JavaScript starts the slow job, keeps doing other things, and is told later when the result arrives. That is **asynchronous** ("not all at the same time") code.
+
+A **Promise** is JavaScript's way of handling this. Think of ordering food at a counter: you get a buzzer (the promise). While you wait, you can do other things. When the buzzer rings, your food is ready (fulfilled) — or they tell you it is sold out (rejected).
+
+### Words to know first
+
+- **Asynchronous**: work that happens later, without blocking everything else.
+- **Promise**: an object representing a value that will arrive in the future.
+- **Pending**: the job is still running; no result yet.
+- **Fulfilled (resolved)**: the job finished successfully and produced a value.
+- **Rejected**: the job failed and produced an error instead.
+- **`.then(...)`**: "when the promise succeeds, run this function with the value".
+- **`.catch(...)`**: "if the promise fails, run this function with the error".
+
+### A tiny worked example
+
+```js
+Promise.resolve(3)
+  .then((n) => n + 4)   // 3 + 4 = 7
+  .then((n) => n * 2);  // 7 * 2 = 14
+```
+
+Step by step: `Promise.resolve(3)` is a promise that already succeeded with the value `3`. The first `.then` receives `3`, adds `4`, and its return value `7` flows into the next `.then`, which doubles it to `14`. Each `.then` hands its result to the next step — a chain. (In this course you return the final promise; you do not need to print it.)
+
+### Common beginner mistakes
+
+- Expecting the value immediately: a promise is a *promise of* a value, not the value itself. Use `.then` to receive it when it arrives.
+- Forgetting to `return` inside a `.then` callback: the next step then receives `undefined` instead of your result.
+- Having no `.catch(...)`: failures become unhandled errors. Always plan for the failure path.
+- Mixing up the order: `.then` runs on success, `.catch` runs on failure — never both for the same promise.
+
+### Quick recap
+
+- You can now describe the three promise states and create promises with `new Promise`, `Promise.resolve`, and `Promise.reject`.
+- You can chain `.then` steps and handle failures with `.catch`.
+
+Now read the short reference below, then try the Coding Exercise.
+
+JavaScript runs one thing at a time, so slow work (timers, network requests) happens **asynchronously**. A **Promise** represents a value that will arrive in the future:
+
+- **pending** — still waiting
+- **fulfilled** — finished successfully (`resolve(value)`)
+- **rejected** — failed (`reject(error)`)
+
+Create a promise with `new Promise((resolve, reject) => { ... })`, or shortcuts `Promise.resolve(value)` / `Promise.reject(error)`. Consume the result with `.then(onFulfilled)`, handle failures with `.catch(onRejected)`, and run cleanup with `.finally(...)`. Chaining `.then()` calls passes each result to the next step:
+
+```js
+Promise.resolve(2)
+  .then((n) => n + 3)   // 5
+  .then((n) => n * 4);  // 20
+```
+
+## Coding Exercise
+
+In `main.js`, implement all four functions:
+
+1. `delay(ms)` — return a `new Promise` that uses `setTimeout` to resolve with `` `Waited ${ms}ms` `` after `ms` milliseconds.
+2. `fetchStatus()` — return `Promise.resolve('ok')`.
+3. `failWithError()` — return `Promise.reject(new Error('Something went wrong'))`.
+4. `chainExample()` — start from `Promise.resolve(2)`, use `.then` to add 3, then `.then` to multiply by 4, and return the final promise.
+
+<ExerciseGate client:load lessonId="promises" />

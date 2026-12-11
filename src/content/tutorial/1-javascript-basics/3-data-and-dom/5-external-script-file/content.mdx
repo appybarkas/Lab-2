@@ -1,0 +1,70 @@
+---
+type: lesson
+title: Linking an External JavaScript File
+focus: /index.html
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Linking an External JavaScript File
+## Start here: the big picture (beginners)
+
+Writing JavaScript inside the HTML works, but real projects keep code in its own `.js` file. Separate files are easier to read, easier to fix, and the same JavaScript file can be reused on many pages. This lesson links an external file to your page.
+
+Think of it like a recipe card kept in a separate folder: the cookbook page (HTML) just says "follow the recipe in `main.js`", and the browser goes and fetches it.
+
+### Words to know first
+
+- **External file**: a separate `.js` file holding your JavaScript, linked from the HTML instead of written inside it.
+- **`src` attribute**: the part of the tag that names the file to load, like `src="main.js"`. It must match the real filename exactly.
+- **`defer`**: a keyword meaning "download this file now, but run it only after the whole page has been read". With `defer`, elements exist by the time your code runs.
+- **Path**: where the file lives relative to the page. `main.js` means "in the same folder as this page".
+
+### A tiny worked example
+
+```html
+<head>
+  <script src="app.js" defer></script>
+</head>
+```
+
+```js
+// app.js
+const welcome = document.getElementById('welcome');
+welcome.textContent = 'Loaded from app.js!';
+console.log('External script ran');
+```
+
+Line by line: the HTML tag in the head says "load `app.js`", and `defer` promises the browser will finish reading the page first. Only then does `app.js` run, find the element, and change its text. Same result as last lesson, cleaner organisation.
+
+### Common beginner mistakes
+
+- Wrong filename or path in `src` (for example `main.js` vs `script.js`): the browser silently fails to load it. Check the editor's file list.
+- Putting code *between* the opening and closing script tags while also using `src`: when `src` is present, anything between the tags is ignored. External code goes in the file.
+- Forgetting `defer` while placing the tag in the head, so the script runs before the elements exist. Either add `defer`, or place the tag just before `</body>`.
+- Forgetting the closing `</script>` tag.
+
+### Quick recap
+
+- You can now link a separate JavaScript file with `src`, and use `defer` so your code runs after the page is ready.
+
+Now read the short reference below, then try the Coding Exercise.
+
+Keeping JavaScript in its own `.js` file keeps HTML and code separate, and the same file can be reused across pages. Link it with the `src` attribute:
+
+```html
+<script src="main.js" defer></script>
+```
+
+## The `defer` attribute
+
+- Without `defer`, the browser stops reading the HTML, downloads and runs the script immediately — so a script in `<head>` runs before the body elements exist.
+- With **`defer`**, the script downloads in parallel but only runs *after* the whole HTML has been parsed. That makes it safe to place the tag in `<head>` and still find elements by id.
+- Placing a plain `<script src="main.js"></script>` just before `</body>` also works, because the elements above it already exist.
+
+## Coding Exercise
+
+1. In `index.html`, link `main.js` using a `<script src="main.js">` tag — add the `defer` attribute (or place the tag just before `</body>`).
+2. In `main.js`, find the element with `id="message"` and change its text to `Hello from the external file!`.
+3. Log a message to the console with `console.log(...)`.
+
+<ExerciseGate client:load lessonId="external-script-file" />

@@ -6,6 +6,48 @@ focus: /main.js
 import { ExerciseGate } from '../../../../../components/ExerciseGate';
 
 # Operators & Expressions
+## Start here: the big picture (beginners)
+
+Variables alone just sit there holding values. **Operators** are the symbols that let you *do things* with those values — add them, compare them, join text together. An **expression** is any piece of code that produces a value, like `4 + 5` producing `9`.
+
+Think of operators as calculator buttons: `+` adds, `*` multiplies, and comparison operators answer yes-or-no questions.
+
+### Words to know first
+
+- **Expression**: code that works out a value, such as `price * qty`.
+- **Operand**: a value an operator works on. In `4 + 5`, the operands are `4` and `5`.
+- **Comparison**: asking "is this bigger / equal / smaller?" The answer is always a boolean: `true` or `false`.
+- **Template literal**: a string written with backticks (the backtick character) that can embed values using `${...}`.
+
+### A tiny worked example
+
+```js
+const apples = 6;
+const oranges = 4;
+const totalFruit = apples + oranges;   // 10
+const isEnoughForClass = totalFruit >= 10;  // true
+
+console.log(totalFruit);        // prints: 10
+console.log(isEnoughForClass);  // prints: true
+console.log(`We have ${totalFruit} fruits.`);  // prints: We have 10 fruits.
+```
+
+Line by line: the first two lines store numbers. The third line *adds* them and stores the result. The fourth line *compares* the total with `10` using `>=` ("greater than or equal to") and stores the boolean answer. The last line builds a sentence with a template literal — `${totalFruit}` is replaced by the value inside the box.
+
+### Common beginner mistakes
+
+- Using `=` when you mean "is equal to". Single `=` *stores* a value; `===` *compares* values. Comparing with `=` inside a condition is a classic bug (you will meet it again in Conditionals).
+- Adding text and numbers by accident: `'5' + 1` gives `'51'`, because `+` joins strings instead of doing maths. Quotes make it text, not a number.
+- Forgetting that `%` gives the *remainder*: `10 % 3` is `1`, because 3 fits into 10 three times with 1 left over.
+- Writing a template literal with normal quotes: `'Total: ${total}'` prints the `${total}` literally. Template literals need backticks.
+
+### Quick recap
+
+- You can now use `+`, `-`, `*`, `/`, `%`, and `**` to compute values.
+- You can compare values with `===`, `!==`, `>`, `<`, `>=`, `<=` and get a boolean.
+- You can build a sentence that includes values with a template literal.
+
+Now read the short reference below, then try the Coding Exercise.
 
 Operators allow you to compute values, compare data, and build expressions:
 

@@ -6,6 +6,47 @@ focus: /main.js
 import { ExerciseGate } from '../../../../../components/ExerciseGate';
 
 # DOM & Event Listeners
+## Start here: the big picture (beginners)
+
+Until now, JavaScript only talked to itself. The **DOM** is how JavaScript talks to the web page: it lets your code find parts of the page, read them, change them, and react when the user clicks something. This is the moment your code becomes interactive.
+
+Think of the DOM as the browser's live family tree of the page. Every heading, button, and paragraph is a node (an **element**) in that tree, and JavaScript can walk the tree, find a node, and change it — and the page updates instantly.
+
+### Words to know first
+
+- **DOM (Document Object Model)**: the browser's live, editable model of the page that JavaScript can read and change.
+- **Element**: one part of the page, such as a button or a heading.
+- **Selector**: instructions for finding an element. `#greet-btn` means "the element whose id is `greet-btn`" (the `#` means id).
+- **`textContent`**: the text inside an element. Reading it gets the text; writing it replaces the text.
+- **Event**: something that happens, like a click, a key press, or a page finishing loading.
+- **Event listener**: code that says "when this event happens on this element, run this function".
+- **Callback**: the function that runs later, when the event happens.
+
+### A tiny worked example
+
+```js
+const button = document.querySelector('#greet-btn');
+const heading = document.querySelector('#greeting');
+
+button.addEventListener('click', () => {
+  heading.textContent = 'Hello, visitor!';
+});
+```
+
+Line by line: the first two lines *find* the button and the heading by their ids. The third part attaches a listener: "when `button` is clicked, run this small function", which replaces the heading's text. Nothing happens until the click — that is event-driven programming.
+
+### Common beginner mistakes
+
+- Wrong id spelling or a missing `#`: `#greet-btn` and `greet-btn` are different selectors. Copy ids exactly from the HTML.
+- Searching for an element before it exists in the page (the next two lessons show how script placement fixes this).
+- Expecting the callback to run immediately. It only runs when the event happens.
+- Changing `textContent` on the wrong element because two elements share similar ids.
+
+### Quick recap
+
+- You can now find elements with `querySelector`, read or change `textContent`, and react to clicks with `addEventListener`.
+
+Now read the short reference below, then try the Coding Exercise.
 
 JavaScript interacts with web pages through the **Document Object Model (DOM)**:
 

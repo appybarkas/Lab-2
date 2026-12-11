@@ -5,83 +5,108 @@ export interface LessonMeta {
   part: string;
 }
 
+/**
+ * Single source of truth for lesson order, gating, and progress.
+ * Array order = unlock order (lesson N requires all previous completed).
+ * Titles are numbered to match this order — renumber when inserting/moving.
+ * "Adding JavaScript to HTML" is taught right after the DOM lesson
+ * (lessons 10-11), inside the Data & DOM chapter.
+ */
 export const CURRICULUM_LESSONS: LessonMeta[] = [
-  {
-    id: 'script-tag-inline',
-    path: '/1-javascript-basics/0-adding-javascript-to-html/1-script-tag-inline',
-    title: '1. Adding JavaScript with <script> Tag',
-    part: 'Adding JavaScript to HTML',
-  },
-  {
-    id: 'external-script-file',
-    path: '/1-javascript-basics/0-adding-javascript-to-html/2-external-script-file',
-    title: '2. Linking an External JavaScript File',
-    part: 'Adding JavaScript to HTML',
-  },
   {
     id: 'variables-and-types',
     path: '/1-javascript-basics/1-core-syntax/1-variables-and-types',
-    title: '3. Variables & Data Types',
+    title: '1. Variables & Data Types',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'operators-and-expressions',
     path: '/1-javascript-basics/1-core-syntax/2-operators-and-expressions',
-    title: '4. Operators & Expressions',
+    title: '2. Operators & Expressions',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'conditionals',
     path: '/1-javascript-basics/1-core-syntax/3-conditionals',
-    title: '5. Conditionals & Branching',
+    title: '3. Conditionals & Branching',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'loops',
     path: '/1-javascript-basics/2-control-and-functions/1-loops',
-    title: '6. Loops & Iteration',
+    title: '4. Loops & Iteration',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'functions',
     path: '/1-javascript-basics/2-control-and-functions/2-functions',
-    title: '7. Functions & Scope',
+    title: '5. Functions & Scope',
+    part: 'JavaScript Fundamentals',
+  },
+  {
+    id: 'arrow-functions',
+    path: '/1-javascript-basics/2-control-and-functions/3-arrow-functions',
+    title: '6. Arrow Functions',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'arrays',
     path: '/1-javascript-basics/3-data-and-dom/1-arrays',
-    title: '8. Arrays & Array Methods',
+    title: '7. Arrays & Array Methods',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'objects',
     path: '/1-javascript-basics/3-data-and-dom/2-objects',
-    title: '9. Objects & Destructuring',
+    title: '8. Objects & Destructuring',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'dom-and-events',
     path: '/1-javascript-basics/3-data-and-dom/3-dom-and-events',
-    title: '10. DOM & Event Listeners',
+    title: '9. DOM & Event Listeners',
+    part: 'JavaScript Fundamentals',
+  },
+  {
+    id: 'script-tag-inline',
+    path: '/1-javascript-basics/3-data-and-dom/4-script-tag-inline',
+    title: '10. Adding JavaScript with <script> Tag',
+    part: 'JavaScript Fundamentals',
+  },
+  {
+    id: 'external-script-file',
+    path: '/1-javascript-basics/3-data-and-dom/5-external-script-file',
+    title: '11. Linking an External JavaScript File',
+    part: 'JavaScript Fundamentals',
+  },
+  {
+    id: 'promises',
+    path: '/1-javascript-basics/4-async-javascript/1-promises',
+    title: '12. Promises',
+    part: 'JavaScript Fundamentals',
+  },
+  {
+    id: 'async-await',
+    path: '/1-javascript-basics/4-async-javascript/2-async-await',
+    title: '13. Async/Await',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'calculator-html',
     path: '/2-calculator-project/1-guided-calculator/1-html-structure',
-    title: '11. Calculator HTML Structure',
+    title: '14. Calculator HTML Structure',
     part: 'Calculator App Project',
   },
   {
     id: 'calculator-css',
     path: '/2-calculator-project/1-guided-calculator/2-css-styling',
-    title: '12. Calculator CSS Styling',
+    title: '15. Calculator CSS Styling',
     part: 'Calculator App Project',
   },
   {
     id: 'calculator-js',
     path: '/2-calculator-project/1-guided-calculator/3-js-logic-and-evaluation',
-    title: '13. Calculator JS, Playwright Grade & PDF',
+    title: '16. Calculator JS, Playwright Grade & PDF',
     part: 'Calculator App Project',
   },
 ];

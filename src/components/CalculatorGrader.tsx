@@ -2,9 +2,13 @@ import { useEffect, useState } from 'react';
 import tutorialStore from 'tutorialkit:store';
 import {
   clearAllLocalState,
+  FREE_ATTEMPTS,
+  getAllAttempts,
+  getAttemptCount,
   getAuthState,
   getCompletedLessonIds,
   markLessonCompleted,
+  recordAttempt,
   type ClientUser,
 } from '../lib/client-auth';
 import { CURRICULUM_LESSONS } from '../lib/curriculum';
@@ -24,6 +28,11 @@ interface GradeReport {
   criteria: GradeCriterion[];
   pageErrors: string[];
   gradedAt: string;
+  /** Attempts penalty (0.1 per attempt beyond 3 per exercise, all lessons). */
+  penalty?: number;
+  /** score - penalty, floored at 0. */
+  finalScore?: number;
+  attempts?: Record<string, number>;
 }
 
 export function CalculatorGrader() {
@@ -35,11 +44,13 @@ export function CalculatorGrader() {
   const [report, setReport] = useState<GradeReport | null>(null);
   const [gradeToken, setGradeToken] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  const [calcAttempts, setCalcAttempts] = useState(0);
 
   const syncAuth = () => {
     const auth = getAuthState();
     setUser(auth.user);
     setSessionToken(auth.sessionToken);
+    setCalcAttempts(auth.user ? getAttemptCount(auth.user.sub, 'calculator-js') : 0);
   };
 
   useEffect(() => {
@@ -53,6 +64,12 @@ export function CalculatorGrader() {
     setGrading(true);
     setError('');
     try {
+      // Each Grade submission counts as one turn for this exercise; more
+      // than FREE_ATTEMPTS (3) turns deducts 0.1 per extra turn (all lessons
+      // summed) from the final score. The server applies the penalty.
+      setCalcAttempts(recordAttempt(user.sub, 'calculator-js'));
+      const attempts = getAllAttempts(user.sub);
+
       const files = tutorialStore.takeSnapshot().files;
       const html = files['/index.html'] ?? files['index.html'] ?? '';
       const css = files['/style.css'] ?? files['style.css'] ?? '';
@@ -64,7 +81,7 @@ export function CalculatorGrader() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${sessionToken}`,
         },
-        body: JSON.stringify({ html, css, js }),
+        body: JSON.stringify({ html, css, js, attempts }),
       });
 
       const data = await res.json();
@@ -91,6 +108,12 @@ export function CalculatorGrader() {
       const completedIds = getCompletedLessonIds(user.sub);
       const completedTitles = CURRICULUM_LESSONS.filter((l) => completedIds.includes(l.id)).map((l) => l.title);
 
+      // Source snapshot printed in the PDF (file structure + code pages).
+      const files = tutorialStore.takeSnapshot().files;
+      const sourceFiles = Object.entries(files)
+        .filter(([path]) => /\.(html|css|js)$/i.test(path))
+        .map(([path, content]) => ({ path, content: String(content) }));
+
       const res = await fetch('/api/generate-report', {
         method: 'POST',
         headers: {
@@ -100,6 +123,7 @@ export function CalculatorGrader() {
         body: JSON.stringify({
           gradeToken,
           completedLessons: completedTitles,
+          files: sourceFiles,
         }),
       });
 
@@ -136,6 +160,8 @@ export function CalculatorGrader() {
       </h3>
       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">
         Evaluates your live Calculator app in headless Chromium (out of 5) and generates a non-editable, Google-watermarked PDF project report.
+        Each exercise allows {FREE_ATTEMPTS} free attempts — every extra attempt (in any lesson)
+        deducts 0.1 marks from your final score.
       </p>
 
       {submitted && (
@@ -179,7 +205,23 @@ export function CalculatorGrader() {
                 {generatingPdf ? 'Generating Locked PDF...' : 'Download Non-Editable PDF Report'}
               </button>
             )}
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Grading attempts used: <strong>{calcAttempts}</strong>
+              {calcAttempts > FREE_ATTEMPTS && (
+                <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                  {' '}({calcAttempts - FREE_ATTEMPTS} excess × 0.1 deducted)
+                </span>
+              )}
+            </span>
           </div>
+
+          {report && (report.penalty ?? 0) > 0 && (
+            <div className="rounded-lg border border-amber-400/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 p-3 text-xs font-semibold">
+              ⚠ Excess attempts penalty: {(report.penalty ?? 0).toFixed(1)} marks deducted for
+              attempts beyond the {FREE_ATTEMPTS} free attempts per exercise (across all lessons).
+              Final score: {(report.finalScore ?? report.score).toFixed(1)} / {report.maxScore}.
+            </div>
+          )}
 
           {error && (
             <div className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 p-2.5 rounded-lg">
@@ -195,6 +237,12 @@ export function CalculatorGrader() {
                   <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
                     {report.score} / {report.maxScore}
                   </div>
+                  {(report.penalty ?? 0) > 0 && (
+                    <div className="text-xs text-amber-600 dark:text-amber-400 font-semibold mt-0.5">
+                      Attempts penalty: −{(report.penalty ?? 0).toFixed(1)} → Final:{' '}
+                      {(report.finalScore ?? report.score).toFixed(1)} / {report.maxScore}
+                    </div>
+                  )}
                 </div>
                 <span
                   className={`px-3 py-1 rounded-full text-xs font-bold ${

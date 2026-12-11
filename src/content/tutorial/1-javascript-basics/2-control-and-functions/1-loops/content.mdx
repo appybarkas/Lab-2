@@ -6,6 +6,54 @@ focus: /main.js
 import { ExerciseGate } from '../../../../../components/ExerciseGate';
 
 # Loops & Iteration
+## Start here: the big picture (beginners)
+
+Imagine adding up the numbers 1 to 100 by hand — tedious and error-prone. A **loop** lets the computer repeat a block of code many times, quickly and without mistakes. Loops are how programs process lists, draw patterns, and count.
+
+Think of a loop as a washing machine cycle: it repeats the same steps until a counter says "done".
+
+### Words to know first
+
+- **Iteration**: one single trip through the loop body. Ten trips = ten iterations.
+- **Loop variable**: a counter variable (often named `i`) that tracks which trip we are on.
+- **Condition**: the yes-or-no question checked before each trip. While it is `true`, the loop continues.
+- **Increment**: the step that moves the counter forward, written `i++` (add 1).
+
+### A tiny worked example
+
+```js
+let total = 0;
+for (let i = 1; i <= 4; i++) {
+  total += i;
+  console.log(i, total);
+}
+```
+
+Trace it trip by trip:
+
+| Trip | `i` | `total` after adding |
+|---|---|---|
+| 1 | 1 | 1 |
+| 2 | 2 | 3 |
+| 3 | 3 | 6 |
+| 4 | 4 | 10 |
+
+The `for` header has three parts separated by semicolons: **start** (`let i = 1`), **condition** (`i <= 4`), and **step** (`i++`). After trip 4, `i` becomes `5`, the condition `5 <= 4` is `false`, and the loop stops. Final answer: `total` is `10`.
+
+### Common beginner mistakes
+
+- **Infinite loop**: forgetting the step (`i++`), so the condition never becomes `false` and the program never stops. Always check: does my counter actually move toward the stopping condition?
+- **Off-by-one**: using `i < 4` when you meant to include 4, or `i <= 4` when you did not. Trace your loop on paper for the first and last trips.
+- Starting the counter at the wrong value: counting from 1 to 4 needs `i = 1`; counting from 0 to 3 also gives four trips but different numbers inside.
+- Modifying the counter inside the body *and* in the step, which skips values.
+
+### Quick recap
+
+- You can now write a `for` loop with a start, a condition, and a step.
+- You can trace a loop trip by trip and predict its final result.
+- You know the two classic loop bugs: infinite loops and off-by-one errors.
+
+Now read the short reference below, then try the Coding Exercise.
 
 Loops repeat a block of code multiple times:
 

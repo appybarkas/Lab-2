@@ -312,6 +312,139 @@ export function evaluateExercise(lessonId: string, files: Record<string, string>
         return { passed: checks.every((c) => c.ok), checks };
       }
 
+      case 'arrow-functions': {
+        const codeOnly = js.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+        const greet = runJsModule(js, 'typeof greet === "function" ? greet : null') as ((name: string) => string) | null;
+        const doubleAll = runJsModule(js, 'typeof doubleAll === "function" ? doubleAll : null') as ((nums: number[]) => number[]) | null;
+        const arrowCount = (codeOnly.match(/=>/g) || []).length;
+        const checks = [
+          {
+            name: 'greet("Sam") returns "Hello, Sam!"',
+            ok: greet?.('Sam') === 'Hello, Sam!',
+            message: greet ? `greet("Sam") returned ${JSON.stringify(greet('Sam'))}` : 'greet is not defined as a function',
+          },
+          {
+            name: 'doubleAll([1, 2, 3]) returns [2, 4, 6]',
+            ok: JSON.stringify(doubleAll?.([1, 2, 3])) === JSON.stringify([2, 4, 6]),
+            message: doubleAll ? `doubleAll([1,2,3]) returned ${JSON.stringify(doubleAll([1, 2, 3]))}` : 'doubleAll is not defined as a function',
+          },
+          {
+            name: 'Uses arrow function syntax (at least 2 arrows)',
+            ok: arrowCount >= 2,
+            message: `Found ${arrowCount} arrow function(s); expected at least 2 (greet + map callback)`,
+          },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'promises': {
+        const codeOnly = js.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+        const fns = runJsModule(
+          js,
+          '{ delay: typeof delay === "function" ? delay : null, fetchStatus: typeof fetchStatus === "function" ? fetchStatus : null, failWithError: typeof failWithError === "function" ? failWithError : null, chainExample: typeof chainExample === "function" ? chainExample : null }'
+        ) as Record<string, ((...args: any[]) => unknown) | null>;
+        const isThenable = (v: unknown): boolean => !!v && typeof (v as { then?: unknown }).then === 'function';
+        const call = (fn: ((...args: any[]) => unknown) | null | undefined, ...args: any[]) => {
+          try {
+            const out = fn?.(...args);
+            if (isThenable(out)) (out as Promise<unknown>).catch(() => {});
+            return out;
+          } catch {
+            return undefined;
+          }
+        };
+        const delayP = call(fns.delay, 10);
+        const statusP = call(fns.fetchStatus);
+        const failP = call(fns.failWithError);
+        const chainP = call(fns.chainExample);
+        const thenCount = (codeOnly.match(/\.then\(/g) || []).length;
+        const checks = [
+          {
+            name: 'delay(ms) returns a Promise',
+            ok: isThenable(delayP),
+            message: fns.delay ? 'delay did not return a thenable (Promise)' : 'delay is not defined',
+          },
+          {
+            name: 'delay uses new Promise with setTimeout',
+            ok: codeOnly.includes('new Promise') && codeOnly.includes('setTimeout'),
+            message: 'Use new Promise((resolve) => setTimeout(...))',
+          },
+          {
+            name: 'fetchStatus() returns a Promise via Promise.resolve',
+            ok: isThenable(statusP) && codeOnly.includes('Promise.resolve'),
+            message: 'Return Promise.resolve("ok")',
+          },
+          {
+            name: 'failWithError() returns a Promise via Promise.reject',
+            ok: isThenable(failP) && codeOnly.includes('Promise.reject'),
+            message: 'Return Promise.reject(new Error("Something went wrong"))',
+          },
+          {
+            name: 'chainExample() chains two .then(...) calls',
+            ok: isThenable(chainP) && thenCount >= 2,
+            message: `Found ${thenCount} .then(...) call(s); expected at least 2`,
+          },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'async-await': {
+        const codeOnly = js.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+        const fns = runJsModule(
+          js,
+          '{ waitAndGreet: typeof waitAndGreet === "function" ? waitAndGreet : null, getValue: typeof getValue === "function" ? getValue : null, safeFetch: typeof safeFetch === "function" ? safeFetch : null }'
+        ) as Record<string, ((...args: any[]) => unknown) | null>;
+        const isAsyncFn = (f: unknown): boolean =>
+          typeof f === 'function' && (f as { constructor?: { name?: string } }).constructor?.name === 'AsyncFunction';
+        const isThenable = (v: unknown): boolean => !!v && typeof (v as { then?: unknown }).then === 'function';
+        const call = (fn: ((...args: any[]) => unknown) | null | undefined, ...args: any[]) => {
+          try {
+            const out = fn?.(...args);
+            if (isThenable(out)) (out as Promise<unknown>).catch(() => {});
+            return out;
+          } catch {
+            return undefined;
+          }
+        };
+        const greetP = call(fns.waitAndGreet, 'Sam');
+        const valueP = call(fns.getValue);
+        const safeP = call(fns.safeFetch);
+        const awaitCount = (codeOnly.match(/\bawait\b/g) || []).length;
+        const checks = [
+          {
+            name: 'waitAndGreet is an async function',
+            ok: isAsyncFn(fns.waitAndGreet),
+            message: 'Declare it with async: async function waitAndGreet(...)',
+          },
+          {
+            name: 'waitAndGreet("Sam") returns a Promise',
+            ok: isThenable(greetP),
+            message: 'An async function always returns a promise',
+          },
+          {
+            name: 'getValue is an async function returning a Promise',
+            ok: isAsyncFn(fns.getValue) && isThenable(valueP),
+            message: 'Declare async function getValue() and await Promise.resolve(42)',
+          },
+          {
+            name: 'safeFetch is an async function returning a Promise',
+            ok: isAsyncFn(fns.safeFetch) && isThenable(safeP),
+            message: 'Declare async function safeFetch()',
+          },
+          {
+            name: 'Uses await at least twice',
+            ok: awaitCount >= 2,
+            message: `Found ${awaitCount} await(s); expected at least 2`,
+          },
+          {
+            name: 'safeFetch uses try/catch',
+            ok: /\btry\b/.test(codeOnly) && /\bcatch\b/.test(codeOnly),
+            message: 'Wrap the awaited rejection in try { ... } catch { return "fallback"; }',
+          },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
       default:
         return { passed: false, checks: [{ name: 'Unknown lesson', ok: false, message: lessonId }] };
     }

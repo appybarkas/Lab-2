@@ -1,9 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import tutorialStore from 'tutorialkit:store';
 import {
+  clearDraft,
   getAuthState,
   getCompletedLessonIds,
+  getDraft,
   markLessonCompleted,
+  saveDraft,
   type ClientUser,
 } from '../lib/client-auth';
 import { CURRICULUM_LESSONS, getLessonIndexById } from '../lib/curriculum';
@@ -17,6 +20,7 @@ export function ExerciseGate({ lessonId }: Props) {
   const [user, setUser] = useState<ClientUser | null>(null);
   const [completed, setCompleted] = useState(false);
   const [result, setResult] = useState<TestResult | null>(null);
+  const restoredRef = useRef<string | null>(null);
 
   const lessonIdx = getLessonIndexById(lessonId);
   const nextLesson = lessonIdx >= 0 && lessonIdx < CURRICULUM_LESSONS.length - 1
@@ -44,6 +48,51 @@ export function ExerciseGate({ lessonId }: Props) {
     };
   }, [lessonId]);
 
+  // Restore this student's saved draft for this lesson once the lesson files
+  // have loaded into the editor (so exiting/rejoining resumes half-written code).
+  useEffect(() => {
+    if (!user) return;
+    const key = `${user.sub}:${lessonId}`;
+    if (restoredRef.current === key) return;
+    const unsubscribe = tutorialStore.lessonFullyLoaded.subscribe((loaded) => {
+      if (!loaded || restoredRef.current === key) return;
+      restoredRef.current = key;
+      const draft = getDraft(user.sub, lessonId);
+      if (draft) {
+        for (const [path, content] of Object.entries(draft)) {
+          try {
+            tutorialStore.updateFile(path, content);
+          } catch {
+            // File may not exist in this lesson anymore; skip it.
+          }
+        }
+      }
+    });
+    return () => {
+      if (typeof unsubscribe === 'function') unsubscribe();
+    };
+  }, [user, lessonId]);
+
+  // Autosave the draft locally every few seconds, on page hide, and on unmount
+  // (lesson switch / exit), so unfinished code survives leaving the lab.
+  useEffect(() => {
+    if (!user) return;
+    const save = () => {
+      try {
+        saveDraft(user.sub, lessonId, tutorialStore.takeSnapshot().files);
+      } catch {
+        // Editor not ready yet; next tick will save.
+      }
+    };
+    const interval = setInterval(save, 4000);
+    window.addEventListener('pagehide', save);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener('pagehide', save);
+      save();
+    };
+  }, [user, lessonId]);
+
   const handleEvaluate = () => {
     if (!user) return;
     const snapshot = tutorialStore.takeSnapshot();
@@ -51,6 +100,7 @@ export function ExerciseGate({ lessonId }: Props) {
     setResult(res);
     if (res.passed) {
       markLessonCompleted(lessonId);
+      clearDraft(user.sub, lessonId);
       setCompleted(true);
     }
   };

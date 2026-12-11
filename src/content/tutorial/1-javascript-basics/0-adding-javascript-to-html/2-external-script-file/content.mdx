@@ -1,0 +1,28 @@
+---
+type: lesson
+title: Linking an External JavaScript File
+focus: /index.html
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Linking an External JavaScript File
+
+Keeping JavaScript in its own `.js` file keeps HTML and code separate, and the same file can be reused across pages. Link it with the `src` attribute:
+
+```html
+<script src="main.js" defer></script>
+```
+
+## The `defer` attribute
+
+- Without `defer`, the browser stops reading the HTML, downloads and runs the script immediately — so a script in `<head>` runs before the body elements exist.
+- With **`defer`**, the script downloads in parallel but only runs *after* the whole HTML has been parsed. That makes it safe to place the tag in `<head>` and still find elements by id.
+- Placing a plain `<script src="main.js"></script>` just before `</body>` also works, because the elements above it already exist.
+
+## Coding Exercise
+
+1. In `index.html`, link `main.js` using a `<script src="main.js">` tag — add the `defer` attribute (or place the tag just before `</body>`).
+2. In `main.js`, find the element with `id="message"` and change its text to `Hello from the external file!`.
+3. Log a message to the console with `console.log(...)`.
+
+<ExerciseGate client:load lessonId="external-script-file" />

@@ -9,11 +9,16 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const body = await request.json();
     const clientId = process.env.PUBLIC_GOOGLE_CLIENT_ID || import.meta.env.PUBLIC_GOOGLE_CLIENT_ID || '';
-    // Demo login accepts any typed email with no password/verification, so it
-    // is development-only. In production it must stay off regardless of .env.
+    // Dummy login mimics the Google sign-in flow for lab practice: it accepts
+    // any typed email with NO password collected and NO verification, so it is
+    // NOT a real identity check — anyone who types an email is signed in as
+    // that email. Enable it explicitly with PUBLIC_ALLOW_DUMMY_LOGIN=true
+    // (e.g. on Vercel for a demo deployment). The legacy dev-only flag is
+    // still honoured in development.
     const allowDemo =
-      import.meta.env.DEV &&
-      (process.env.PUBLIC_ALLOW_DEMO_GOOGLE_AUTH || import.meta.env.PUBLIC_ALLOW_DEMO_GOOGLE_AUTH) === 'true';
+      (process.env.PUBLIC_ALLOW_DUMMY_LOGIN || import.meta.env.PUBLIC_ALLOW_DUMMY_LOGIN) === 'true' ||
+      (import.meta.env.DEV &&
+        (process.env.PUBLIC_ALLOW_DEMO_GOOGLE_AUTH || import.meta.env.PUBLIC_ALLOW_DEMO_GOOGLE_AUTH) === 'true');
 
     let userPayload: AuthUser | null = null;
 
@@ -43,9 +48,17 @@ export const POST: APIRoute = async ({ request }) => {
       };
     } else if (body?.demoMode && !clientId && allowDemo) {
       const email = String(body.email || '').trim().toLowerCase();
-      const name = String(body.name || '').trim();
-      if (!email || !email.includes('@') || !name) {
-        return new Response(JSON.stringify({ error: 'Valid Google email and name are required' }), {
+      // Name is optional: derive a display name from the email prefix.
+      const name =
+        String(body.name || '').trim() ||
+        email
+          .split('@')[0]
+          .replace(/[._-]+/g, ' ')
+          .trim()
+          .replace(/\b\w/g, (c: string) => c.toUpperCase()) ||
+        'Student';
+      if (!email || !email.includes('@')) {
+        return new Response(JSON.stringify({ error: 'A valid email address is required' }), {
           status: 400,
           headers: { 'Content-Type': 'application/json' },
         });

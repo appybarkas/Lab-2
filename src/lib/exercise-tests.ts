@@ -256,6 +256,62 @@ export function evaluateExercise(lessonId: string, files: Record<string, string>
         return { passed: checks.every((c) => c.ok), checks };
       }
 
+      case 'script-tag-inline': {
+        const scriptMatch = html.match(/<script[^>]*>([\s\S]*?)<\/script>/i);
+        const scriptCode = scriptMatch ? scriptMatch[1] : '';
+        const scriptIdx = html.toLowerCase().indexOf('<script');
+        const bodyCloseIdx = html.toLowerCase().indexOf('</body>');
+        const checks = [
+          {
+            name: 'Has a <script> tag with JavaScript inside',
+            ok: Boolean(scriptMatch) && scriptCode.trim().length > 0,
+            message: scriptMatch ? 'Found inline script' : 'No inline <script> block found',
+          },
+          {
+            name: 'Script is placed just before </body>',
+            ok: scriptIdx >= 0 && bodyCloseIdx > scriptIdx,
+            message: scriptIdx >= 0 && bodyCloseIdx > scriptIdx ? 'Script before </body>' : 'Move the <script> tag before </body>',
+          },
+          {
+            name: 'Script finds #message, changes its text, and logs to console',
+            ok:
+              scriptCode.includes('message') &&
+              /(textContent|innerText|innerHTML)/.test(scriptCode) &&
+              scriptCode.includes('console.log'),
+            message: 'Use getElementById(\'message\'), textContent, and console.log(...)',
+          },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'external-script-file': {
+        const scriptTag = html.match(/<script[^>]*\bsrc\s*=\s*["']main\.js["'][^>]*>/i)?.[0] || '';
+        const hasDefer = /\bdefer\b/i.test(scriptTag);
+        const scriptIdx = html.toLowerCase().indexOf('<script');
+        const messageIdx = html.toLowerCase().indexOf('id="message"');
+        const checks = [
+          {
+            name: 'Links main.js with <script src="main.js">',
+            ok: Boolean(scriptTag),
+            message: scriptTag ? 'Found script tag for main.js' : 'Add <script src="main.js" ...>',
+          },
+          {
+            name: 'Script loads safely (defer attribute, or placed after #message)',
+            ok: hasDefer || (scriptIdx >= 0 && messageIdx >= 0 && scriptIdx > messageIdx),
+            message: hasDefer ? 'defer present' : 'Add defer, or move the script tag after the #message element',
+          },
+          {
+            name: 'main.js finds #message, changes its text, and logs to console',
+            ok:
+              js.includes('message') &&
+              /(textContent|innerText|innerHTML)/.test(js) &&
+              js.includes('console.log'),
+            message: 'In main.js use getElementById(\'message\'), textContent, and console.log(...)',
+          },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
       default:
         return { passed: false, checks: [{ name: 'Unknown lesson', ok: false, message: lessonId }] };
     }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import tutorialStore from 'tutorialkit:store';
 import {
+  clearAllLocalState,
   getAuthState,
   getCompletedLessonIds,
   markLessonCompleted,
@@ -33,6 +34,7 @@ export function CalculatorGrader() {
   const [error, setError] = useState('');
   const [report, setReport] = useState<GradeReport | null>(null);
   const [gradeToken, setGradeToken] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
 
   const syncAuth = () => {
     const auth = getAuthState();
@@ -115,6 +117,11 @@ export function CalculatorGrader() {
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
+
+      // Full assignment submitted: wipe all local state (session, progress,
+      // drafts) so the next student on this device starts fresh.
+      setSubmitted(true);
+      clearAllLocalState(user.sub);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'PDF download failed');
     } finally {
@@ -130,6 +137,12 @@ export function CalculatorGrader() {
       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">
         Evaluates your live Calculator app in headless Chromium (out of 5) and generates a non-editable, Google-watermarked PDF project report.
       </p>
+
+      {submitted && (
+        <div className="text-sm font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 p-3 rounded-lg mb-4">
+          ✓ Assignment submitted successfully. Your local progress and drafts have been cleared from this device.
+        </div>
+      )}
 
       {!user ? (
         <div className="rounded-lg border border-amber-400/50 bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-3">

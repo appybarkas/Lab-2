@@ -174,3 +174,54 @@ TutorialKit bundles every `_solution/` folder into a public
 contains **no `_solution/` folders at all** (and `.gitignore` blocks them).
 Grading does not need them: `src/lib/exercise-tests.ts` checks student code
 against assertions and the calculator is graded server-side with Playwright.
+
+### Login screen, full screen & anti-cheat guard
+
+- **Login screen first:** unauthenticated visitors see a full-screen
+  "Login with your Google email" screen (`GoogleAuthBar`) covering the app
+  until Google sign-in succeeds.
+- **Full screen after login:** sign-in requests full-screen mode
+  (`src/lib/fullscreen.ts`); a ⛶ Fullscreen button in the top bar can
+  re-enter it. Browsers require a user gesture for fullscreen, so if the
+  browser rejects the automatic request, the next click (e.g. the warning
+  dialog's Continue button) enters it.
+- **Anti-cheat guard** (`AntiCheatGuard`, active only while logged in):
+  Esc, Ctrl/Cmd+C, Ctrl/Cmd+V, PrintScreen and right-click are blocked;
+  the screen blurs and a warning appears. Exiting full screen (which is
+  what Esc does in fullscreen — browsers reserve that key) is detected via
+  `fullscreenchange` and also triggers the warning.
+  Limits: a web page cannot block OS screenshots (Win+Shift+S, phone
+  cameras) or keys the browser never delivers to the page — this is a
+  deterrent, not DRM.
+
+### Lessons: Adding JavaScript to HTML
+
+Two new first lessons under *Adding JavaScript to HTML*:
+`1-script-tag-inline` (inline `<script>` before `</body>`) and
+`2-external-script-file` (`<script src="main.js" defer>`), each with an
+`ExerciseGate` check in `src/lib/exercise-tests.ts`.
+
+### Dummy login (Google-style, no password) & local state
+
+When no real `PUBLIC_GOOGLE_CLIENT_ID` is configured, set
+`PUBLIC_ALLOW_DUMMY_LOGIN=true` (e.g. in Vercel env vars) to enable a dummy
+login that mimics the Google sign-in flow for lab practice:
+
+- **Email step:** Google-style “Sign in — to continue to Lab 2” card asking
+  only for the student’s email. **No password is collected, ever.**
+- **Confirmation step:** “Hi, \<name\>! … Continue to Lab 2 with this
+  account?” — the student explicitly confirms before being signed in.
+- The card footer carries a very small line: “Demo login for lab practice —
+  not a verified Google sign-in. No password is collected.” Anyone who types
+  an email is signed in as that email, so this is a practice/demo login,
+  not an identity check. If a real Client ID is set later, real Google
+  sign-in automatically takes precedence and the dummy flow hides.
+
+**Local state preservation (same browser/device):** session, completed
+lessons, and half-written code drafts (`ExerciseGate` autosaves every few
+seconds and on exit) are kept in `localStorage` per student email, so
+exiting and rejoining resumes at the furthest unlocked lesson with the
+draft restored. The **Exit** button (top bar) signs out without triggering
+the anti-cheat warning and preserves that state. State is wiped only when
+the full assignment is submitted (successful PDF report download in
+`CalculatorGrader`), so the next student on the device starts fresh.

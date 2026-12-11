@@ -1,4 +1,5 @@
 ---
+import { AntiCheatGuard } from './AntiCheatGuard';
 import { GoogleAuthBar } from './GoogleAuthBar';
 ---
 
@@ -11,6 +12,7 @@ import { GoogleAuthBar } from './GoogleAuthBar';
 
   <div class="flex items-center">
     <GoogleAuthBar client:load />
+    <AntiCheatGuard client:load />
   </div>
 
   <div class="mr-1">

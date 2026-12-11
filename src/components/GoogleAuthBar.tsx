@@ -7,6 +7,7 @@ import {
   type ClientUser,
 } from '../lib/client-auth';
 import { CURRICULUM_LESSONS } from '../lib/curriculum';
+import { enterAppFullscreen, exitAppFullscreen, markIntentionalExit } from '../lib/fullscreen';
 
 declare global {
   interface Window {
@@ -21,7 +22,7 @@ declare global {
           }) => void;
           renderButton: (
             parent: HTMLElement,
-            options: { theme?: string; size?: string; text?: string; shape?: string }
+            options: { theme?: string; size?: string; text?: string; shape?: string; width?: number }
           ) => void;
           prompt: () => void;
           disableAutoSelect: () => void;
@@ -34,19 +35,26 @@ declare global {
 export function GoogleAuthBar() {
   const [user, setUser] = useState<ClientUser | null>(null);
   const [completedCount, setCompletedCount] = useState(0);
-  const [showDemoModal, setShowDemoModal] = useState(false);
-  const [demoName, setDemoName] = useState('');
-  const [demoEmail, setDemoEmail] = useState('');
+  // Dummy login flow (mimics Google sign-in): email entry -> confirmation.
+  // NO password is ever collected.
+  const [dummyStep, setDummyStep] = useState<'closed' | 'email' | 'confirm'>('closed');
+  const [dummyEmail, setDummyEmail] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const gsiBtnRef = useRef<HTMLDivElement>(null);
+  const loginScreenBtnRef = useRef<HTMLDivElement>(null);
   const gsiReadyRef = useRef(false);
 
   const clientId = import.meta.env.PUBLIC_GOOGLE_CLIENT_ID || '';
-  // The fake "demo" login (any email, no password) must NEVER be available in a
-  // production build — it would let anyone impersonate any student email.
-  // It only exists so local development works before a real OAuth client ID is set.
-  const allowDemo = import.meta.env.DEV && import.meta.env.PUBLIC_ALLOW_DEMO_GOOGLE_AUTH === 'true';
+  // Dummy login (any email, NO password collected, no verification) mimics the
+  // Google sign-in flow for lab practice. It is NOT a verified identity —
+  // anyone who types an email is signed in as that email. Enable explicitly
+  // with PUBLIC_ALLOW_DUMMY_LOGIN=true (e.g. on Vercel). The legacy dev-only
+  // flag is still honoured in development. Real Google sign-in (when a
+  // Client ID is configured) always takes precedence over the dummy flow.
+  const allowDemo =
+    import.meta.env.PUBLIC_ALLOW_DUMMY_LOGIN === 'true' ||
+    (import.meta.env.DEV && import.meta.env.PUBLIC_ALLOW_DEMO_GOOGLE_AUTH === 'true');
 
   const syncState = () => {
     const auth = getAuthState();
@@ -69,7 +77,7 @@ export function GoogleAuthBar() {
           window.google.accounts.id.prompt();
         }
       } else if (allowDemo) {
-        setShowDemoModal(true);
+        setDummyStep('email');
       } else {
         setError('Google Sign-In is not configured. Set PUBLIC_GOOGLE_CLIENT_ID in .env (see README).');
       }
@@ -104,6 +112,9 @@ export function GoogleAuthBar() {
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Google sign-in failed');
             setAuthState({ user: data.user, sessionToken: data.sessionToken });
+            // Enter full-screen mode right after logging in (best effort:
+            // browsers may require a direct user gesture, see lib/fullscreen).
+            void enterAppFullscreen();
           } catch (e) {
             setError(e instanceof Error ? e.message : 'Sign-in error');
           } finally {
@@ -119,6 +130,17 @@ export function GoogleAuthBar() {
         text: 'signin_with',
         shape: 'pill',
       });
+      // Also render the Google button on the first-screen login overlay.
+      if (loginScreenBtnRef.current) {
+        loginScreenBtnRef.current.innerHTML = '';
+        window.google.accounts.id.renderButton(loginScreenBtnRef.current, {
+          theme: 'outline',
+          size: 'large',
+          text: 'signin_with',
+          shape: 'pill',
+          width: 280,
+        });
+      }
       return true;
     };
 
@@ -148,8 +170,32 @@ export function GoogleAuthBar() {
     signOut();
   };
 
-  const handleDemoSubmit = async (e: React.FormEvent) => {
+  const deriveName = (email: string) =>
+    email
+      .split('@')[0]
+      .replace(/[._-]+/g, ' ')
+      .trim()
+      .replace(/\b\w/g, (c) => c.toUpperCase()) || 'Student';
+
+  const closeDummy = () => {
+    setDummyStep('closed');
+    setDummyEmail('');
+    setError('');
+  };
+
+  const handleDummyNext = (e: React.FormEvent) => {
     e.preventDefault();
+    setError('');
+    const email = dummyEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    setDummyEmail(email);
+    setDummyStep('confirm');
+  };
+
+  const handleDummyConfirm = async () => {
     setError('');
     setLoading(true);
     try {
@@ -158,19 +204,31 @@ export function GoogleAuthBar() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           demoMode: true,
-          name: demoName,
-          email: demoEmail,
+          name: deriveName(dummyEmail),
+          email: dummyEmail,
         }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Sign-in failed');
       setAuthState({ user: data.user, sessionToken: data.sessionToken });
-      setShowDemoModal(false);
+      closeDummy();
+      void enterAppFullscreen();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleExit = async () => {
+    const ok = window.confirm(
+      'Exit the lab?\n\nYour completed lessons and current code draft are saved on this device and will be restored when you sign in again with the same email.'
+    );
+    if (!ok) return;
+    // Deliberate exit: tell AntiCheatGuard not to warn about leaving fullscreen.
+    markIntentionalExit();
+    await exitAppFullscreen();
+    handleSignOut();
   };
 
   if (user) {
@@ -193,6 +251,22 @@ export function GoogleAuthBar() {
         </div>
         <button
           type="button"
+          onClick={() => void enterAppFullscreen()}
+          className="px-2.5 py-1 rounded-md text-xs font-medium border border-tk-elements-app-borderColor hover:bg-blue-500/10 hover:text-blue-600 transition-colors cursor-pointer"
+          title="Enter full screen"
+        >
+          ⛶ Fullscreen
+        </button>
+        <button
+          type="button"
+          onClick={handleExit}
+          className="px-2.5 py-1 rounded-md text-xs font-medium border border-amber-500/40 text-amber-600 dark:text-amber-400 hover:bg-amber-500/10 transition-colors cursor-pointer"
+          title="Exit the lab (progress and draft are saved on this device)"
+        >
+          Exit
+        </button>
+        <button
+          type="button"
           onClick={handleSignOut}
           className="px-2.5 py-1 rounded-md text-xs font-medium border border-tk-elements-app-borderColor hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
         >
@@ -204,13 +278,48 @@ export function GoogleAuthBar() {
 
   return (
     <div className="flex items-center gap-2">
+      {/* Login screen: the first thing a student sees. It covers the whole
+          app until Google sign-in succeeds (no close button). */}
+      <div
+        className="fixed inset-0 z-[9998] flex items-center justify-center bg-slate-950/95 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Login"
+      >
+        <div className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xl p-8 text-center">
+          <h1 className="text-2xl font-bold m-0">Lab 2 — JavaScript Tutorial</h1>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-3 mb-6">
+            Login with your Google email to continue. Your lesson progress is saved to your
+            account, and full-screen mode will start after login.
+          </p>
+          {clientId ? (
+            <div ref={loginScreenBtnRef} className="flex justify-center min-h-[44px]" />
+          ) : allowDemo ? (
+            <button
+              type="button"
+              onClick={() => setDummyStep('email')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-semibold bg-white text-slate-800 border border-slate-300 shadow-sm hover:bg-slate-50 cursor-pointer"
+            >
+              Sign in with Google
+            </button>
+          ) : (
+            <p className="text-sm text-amber-600 dark:text-amber-400 font-medium">
+              Google Sign-In is not configured yet. Set PUBLIC_GOOGLE_CLIENT_ID for real Google login, or PUBLIC_ALLOW_DUMMY_LOGIN=true for the demo login (see README).
+            </p>
+          )}
+          {error && <p className="text-xs text-red-500 mt-4">{error}</p>}
+          <p className="text-[11px] text-slate-400 mt-6">
+            During the lab, copy/paste, right-click, Esc and screenshots are disabled.
+          </p>
+        </div>
+      </div>
       {error && <span className="text-xs text-red-500">{error}</span>}
       {clientId ? (
         <div ref={gsiBtnRef} />
       ) : allowDemo ? (
         <button
           type="button"
-          onClick={() => setShowDemoModal(true)}
+          onClick={() => setDummyStep('email')}
           className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold bg-white text-slate-800 border border-slate-300 shadow-sm hover:bg-slate-50 cursor-pointer"
         >
           <svg className="w-4 h-4" viewBox="0 0 24 24">
@@ -234,66 +343,124 @@ export function GoogleAuthBar() {
           Sign in with Google
         </button>
       ) : (
-        <span className="text-xs text-amber-500 font-medium">Set PUBLIC_GOOGLE_CLIENT_ID</span>
+        <span className="text-xs text-amber-500 font-medium">Set PUBLIC_GOOGLE_CLIENT_ID or PUBLIC_ALLOW_DUMMY_LOGIN</span>
       )}
 
-      {showDemoModal && (
+      {dummyStep !== 'closed' && (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-          <div className="w-full max-w-md rounded-xl bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 shadow-2xl p-6">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-lg font-bold">Sign in with Google Account</h2>
-              <button
-                type="button"
-                onClick={() => setShowDemoModal(false)}
-                className="text-slate-400 hover:text-slate-600 text-lg font-bold cursor-pointer"
-              >
-                ×
-              </button>
-            </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-              Local dev Google Auth mode (set <code className="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">PUBLIC_GOOGLE_CLIENT_ID</code> in <code className="px-1 py-0.5 bg-slate-100 dark:bg-slate-800 rounded">.env</code> for live Google OAuth). Your Google email will be used to track progress and watermark your final PDF report.
-            </p>
-            <form onSubmit={handleDemoSubmit} className="space-y-3">
-              <div>
-                <label className="block text-xs font-semibold mb-1">Full Name</label>
+          <div className="w-full max-w-[400px] rounded-2xl bg-white text-slate-900 shadow-2xl p-8 relative">
+            <button
+              type="button"
+              onClick={closeDummy}
+              className="absolute top-3 right-4 text-slate-400 hover:text-slate-600 text-xl font-bold cursor-pointer"
+              aria-label="Close"
+            >
+              ×
+            </button>
+            {dummyStep === 'email' ? (
+              <form onSubmit={handleDummyNext}>
+                <div className="flex justify-center mb-3">
+                  <svg className="w-9 h-9" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                    />
+                  </svg>
+                </div>
+                <h2 className="text-2xl font-normal text-center m-0">Sign in</h2>
+                <p className="text-sm text-center text-slate-600 mt-1 mb-6">to continue to Lab 2</p>
+                <label className="block text-sm text-slate-700 mb-1" htmlFor="dummy-email">
+                  Email or phone
+                </label>
                 <input
-                  type="text"
-                  required
-                  placeholder="e.g. Alex Student"
-                  value={demoName}
-                  onChange={(e) => setDemoName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold mb-1">Google Email</label>
-                <input
+                  id="dummy-email"
                   type="email"
                   required
-                  placeholder="e.g. alex.student@gmail.com"
-                  value={demoEmail}
-                  onChange={(e) => setDemoEmail(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent text-sm"
+                  autoFocus
+                  placeholder="you@example.com"
+                  value={dummyEmail}
+                  onChange={(e) => setDummyEmail(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-md border border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 outline-none text-sm"
                 />
+                <p className="text-xs text-slate-500 mt-2">
+                  Use your Google Account email. No password is asked for.
+                </p>
+                {error && <p className="text-xs text-red-600 mt-2">{error}</p>}
+                <div className="flex justify-end mt-6">
+                  <button
+                    type="submit"
+                    className="px-5 py-2 rounded-full text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
+                  >
+                    Next
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="text-center">
+                <div className="flex justify-center mb-3">
+                  <svg className="w-7 h-7" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                    />
+                  </svg>
+                </div>
+                <div className="w-12 h-12 mx-auto rounded-full bg-blue-600 text-white flex items-center justify-center text-lg font-medium">
+                  {deriveName(dummyEmail).charAt(0).toUpperCase()}
+                </div>
+                <h2 className="text-xl font-normal mt-3 mb-1">Hi, {deriveName(dummyEmail)}!</h2>
+                <p className="text-sm text-slate-600 m-0">{dummyEmail}</p>
+                <p className="text-sm text-slate-600 mt-4 mb-6">Continue to Lab 2 with this account?</p>
+                {error && <p className="text-xs text-red-600 mb-3">{error}</p>}
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setError('');
+                      setDummyStep('email');
+                    }}
+                    className="text-sm font-medium text-blue-600 hover:bg-blue-50 px-4 py-2 rounded-full cursor-pointer"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDummyConfirm}
+                    disabled={loading}
+                    className="px-5 py-2 rounded-full text-sm font-medium bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+                  >
+                    {loading ? 'Signing in...' : 'Continue'}
+                  </button>
+                </div>
               </div>
-              {error && <p className="text-xs text-red-500">{error}</p>}
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowDemoModal(false)}
-                  className="px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="px-4 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
-                >
-                  {loading ? 'Signing in...' : 'Continue with Google'}
-                </button>
-              </div>
-            </form>
+            )}
+            <p className="text-[10px] leading-tight text-slate-400 text-center mt-6">
+              Demo login for lab practice — not a verified Google sign-in. No password is collected.
+            </p>
           </div>
         </div>
       )}

@@ -17,6 +17,7 @@ export interface AuthState {
 
 const AUTH_STORAGE_KEY = 'tk_google_auth_v1';
 const PROGRESS_PREFIX = 'tk_lesson_progress_v1_';
+const DRAFT_PREFIX = 'tk_draft_v1_';
 
 export function getAuthState(): AuthState {
   if (typeof window === 'undefined') return { user: null, sessionToken: null };
@@ -75,6 +76,69 @@ export function markLessonCompleted(lessonId: string): string[] {
   localStorage.setItem(`${PROGRESS_PREFIX}${user.sub}`, JSON.stringify(next));
   window.dispatchEvent(new CustomEvent('tk-progress-changed', { detail: next }));
   return next;
+}
+
+/**
+ * Half-written exercise code ("draft"), preserved locally per student+lesson
+ * so exiting and rejoining resumes where the student stopped. Drafts live
+ * only in this browser's localStorage and are cleared when the exercise
+ * passes or when the full assignment is submitted.
+ */
+export function saveDraft(sub: string, lessonId: string, files: Record<string, string>): void {
+  if (typeof window === 'undefined' || !sub) return;
+  try {
+    localStorage.setItem(`${DRAFT_PREFIX}${sub}_${lessonId}`, JSON.stringify(files));
+  } catch {
+    // Storage full/unavailable — draft saving is best-effort.
+  }
+}
+
+export function getDraft(sub: string, lessonId: string): Record<string, string> | null {
+  if (typeof window === 'undefined' || !sub) return null;
+  try {
+    const raw = localStorage.getItem(`${DRAFT_PREFIX}${sub}_${lessonId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearDraft(sub: string, lessonId: string): void {
+  if (typeof window === 'undefined' || !sub) return;
+  try {
+    localStorage.removeItem(`${DRAFT_PREFIX}${sub}_${lessonId}`);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Wipe ALL local state for a student (session, completed lessons, drafts).
+ * Called after the full assignment is submitted so the next student on this
+ * device starts fresh.
+ */
+export function clearAllLocalState(sub?: string): void {
+  if (typeof window === 'undefined') return;
+  const userSub = sub || getAuthState().user?.sub;
+  try {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+    if (userSub) {
+      localStorage.removeItem(`${PROGRESS_PREFIX}${userSub}`);
+      const prefix = `${DRAFT_PREFIX}${userSub}_`;
+      const keys: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key?.startsWith(prefix)) keys.push(key);
+      }
+      keys.forEach((k) => localStorage.removeItem(k));
+    }
+  } catch {
+    // ignore
+  }
+  window.dispatchEvent(new CustomEvent('tk-auth-changed', { detail: { user: null, sessionToken: null } }));
+  window.dispatchEvent(new CustomEvent('tk-progress-changed', { detail: [] }));
 }
 
 export function isLessonUnlocked(lessonIndex: number, completedIds: string[]): boolean {

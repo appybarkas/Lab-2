@@ -1,0 +1,225 @@
+import { useEffect, useState } from 'react';
+import tutorialStore from 'tutorialkit:store';
+import {
+  getAuthState,
+  getCompletedLessonIds,
+  markLessonCompleted,
+  type ClientUser,
+} from '../lib/client-auth';
+import { CURRICULUM_LESSONS } from '../lib/curriculum';
+
+interface GradeCriterion {
+  id: string;
+  name: string;
+  passed: boolean;
+  points: number;
+  maxPoints: number;
+  details: string;
+}
+
+interface GradeReport {
+  score: number;
+  maxScore: number;
+  criteria: GradeCriterion[];
+  pageErrors: string[];
+  gradedAt: string;
+}
+
+export function CalculatorGrader() {
+  const [user, setUser] = useState<ClientUser | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [grading, setGrading] = useState(false);
+  const [generatingPdf, setGeneratingPdf] = useState(false);
+  const [error, setError] = useState('');
+  const [report, setReport] = useState<GradeReport | null>(null);
+  const [gradeToken, setGradeToken] = useState<string | null>(null);
+
+  const syncAuth = () => {
+    const auth = getAuthState();
+    setUser(auth.user);
+    setSessionToken(auth.sessionToken);
+  };
+
+  useEffect(() => {
+    syncAuth();
+    window.addEventListener('tk-auth-changed', syncAuth);
+    return () => window.removeEventListener('tk-auth-changed', syncAuth);
+  }, []);
+
+  const handleGrade = async () => {
+    if (!user || !sessionToken) return;
+    setGrading(true);
+    setError('');
+    try {
+      const files = tutorialStore.takeSnapshot().files;
+      const html = files['/index.html'] ?? files['index.html'] ?? '';
+      const css = files['/style.css'] ?? files['style.css'] ?? '';
+      const js = files['/main.js'] ?? files['main.js'] ?? files['/script.js'] ?? files['script.js'] ?? '';
+
+      const res = await fetch('/api/grade-calculator', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({ html, css, js }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Playwright grading failed');
+
+      setReport(data.report);
+      setGradeToken(data.gradeToken);
+
+      if (data.report.score === data.report.maxScore) {
+        markLessonCompleted('calculator-js');
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Grading error');
+    } finally {
+      setGrading(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (!user || !sessionToken || !gradeToken) return;
+    setGeneratingPdf(true);
+    setError('');
+    try {
+      const completedIds = getCompletedLessonIds(user.sub);
+      const completedTitles = CURRICULUM_LESSONS.filter((l) => completedIds.includes(l.id)).map((l) => l.title);
+
+      const res = await fetch('/api/generate-report', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({
+          gradeToken,
+          completedLessons: completedTitles,
+        }),
+      });
+
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to generate PDF report');
+      }
+
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `calculator-report-${user.email.replace(/[^a-zA-Z0-9]/g, '_')}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'PDF download failed');
+    } finally {
+      setGeneratingPdf(false);
+    }
+  };
+
+  return (
+    <div className="my-6 rounded-xl border border-blue-500/40 bg-slate-50 dark:bg-slate-900/80 p-5 shadow-md">
+      <h3 className="text-base font-bold text-slate-900 dark:text-slate-100 m-0">
+        Playwright Automated Grader &amp; PDF Report
+      </h3>
+      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">
+        Evaluates your live Calculator app in headless Chromium (out of 5) and generates a non-editable, Google-watermarked PDF project report.
+      </p>
+
+      {!user ? (
+        <div className="rounded-lg border border-amber-400/50 bg-amber-500/10 p-3 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs text-amber-800 dark:text-amber-200 font-medium">
+            Sign in with your Google account to grade your calculator and generate your watermarked PDF report.
+          </span>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('tk-open-google-login'))}
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-600 text-white hover:bg-blue-700 cursor-pointer"
+          >
+            Sign in with Google
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleGrade}
+              disabled={grading}
+              className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
+            >
+              {grading ? 'Running Playwright Tests...' : 'Grade Calculator with Playwright (Out of 5)'}
+            </button>
+
+            {report && gradeToken && (
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={generatingPdf}
+                className="px-4 py-2 rounded-lg text-xs font-bold bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 cursor-pointer"
+              >
+                {generatingPdf ? 'Generating Locked PDF...' : 'Download Non-Editable PDF Report'}
+              </button>
+            )}
+          </div>
+
+          {error && (
+            <div className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 p-2.5 rounded-lg">
+              {error}
+            </div>
+          )}
+
+          {report && (
+            <div className="rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-2.5">
+                <div>
+                  <div className="text-xs font-semibold text-slate-500">Playwright Grade</div>
+                  <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                    {report.score} / {report.maxScore}
+                  </div>
+                </div>
+                <span
+                  className={`px-3 py-1 rounded-full text-xs font-bold ${
+                    report.score === 5
+                      ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
+                  }`}
+                >
+                  {report.score === 5 ? 'Perfect Score!' : 'Needs Fixes for 5/5'}
+                </span>
+              </div>
+
+              <div className="space-y-2">
+                {report.criteria.map((c) => (
+                  <div
+                    key={c.id}
+                    className={`p-2.5 rounded-md text-xs ${
+                      c.passed
+                        ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-red-500/10 text-red-700 dark:text-red-300'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-bold">
+                      <span>
+                        {c.passed ? '✓' : '✗'} {c.name}
+                      </span>
+                      <span>
+                        {c.points}/{c.maxPoints}
+                      </span>
+                    </div>
+                    <div className="mt-1 opacity-85">{c.details}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

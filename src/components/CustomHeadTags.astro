@@ -1,0 +1,61 @@
+<slot name="title" />
+<slot name="links" />
+<slot name="meta" />
+<script is:inline src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+  import { getAuthState, getCompletedLessonIds, getFurthestUnlockedLessonPath, isLessonUnlocked } from '../lib/client-auth';
+  import { getLessonIndexByPath } from '../lib/curriculum';
+
+  function enforceLessonGate() {
+    const auth = getAuthState();
+    const completed = auth.user ? getCompletedLessonIds(auth.user.sub) : [];
+    const currentPath = window.location.pathname;
+    const currentIdx = getLessonIndexByPath(currentPath);
+
+    // 1. If user navigates directly to a locked lesson, redirect to the furthest unlocked lesson
+    if (currentIdx > 0) {
+      if (!auth.user || !isLessonUnlocked(currentIdx, completed)) {
+        const target = getFurthestUnlockedLessonPath(completed);
+        if (target && target !== currentPath.replace(/\/+$/, '')) {
+          window.location.replace(target);
+          return;
+        }
+      }
+    }
+
+    // 2. Lock all links pointing to lessons that are not unlocked yet
+    const links = document.querySelectorAll('a[href]');
+    links.forEach((el) => {
+      const anchor = el as HTMLAnchorElement;
+      try {
+        const url = new URL(anchor.href, window.location.origin);
+        if (url.origin !== window.location.origin) return;
+        const targetIdx = getLessonIndexByPath(url.pathname);
+        if (targetIdx === -1) return;
+
+        const unlocked = targetIdx === 0 || (Boolean(auth.user) && isLessonUnlocked(targetIdx, completed));
+        if (!unlocked) {
+          anchor.setAttribute('aria-disabled', 'true');
+          anchor.dataset.tkLocked = 'true';
+          anchor.style.opacity = '0.45';
+          anchor.style.pointerEvents = 'none';
+          anchor.title = auth.user
+            ? 'Complete and pass the current coding exercise to unlock this lesson'
+            : 'Sign in with Google and complete previous exercises to unlock';
+        } else {
+          anchor.removeAttribute('aria-disabled');
+          delete anchor.dataset.tkLocked;
+          anchor.style.opacity = '';
+          anchor.style.pointerEvents = '';
+          anchor.title = '';
+        }
+      } catch {
+        // ignore invalid hrefs
+      }
+    });
+  }
+
+  document.addEventListener('astro:page-load', enforceLessonGate);
+  window.addEventListener('tk-auth-changed', enforceLessonGate);
+  window.addEventListener('tk-progress-changed', enforceLessonGate);
+</script>

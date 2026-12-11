@@ -1,0 +1,32 @@
+---
+type: lesson
+title: Operators & Expressions
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Operators & Expressions
+
+Operators allow you to compute values, compare data, and build expressions:
+
+- **Arithmetic**: `+`, `-`, `*`, `/`, `%` (remainder), `**` (exponentiation).
+- **Comparison**: `===` (strict equality), `!==` (strict inequality), `>`, `<`, `>=`, `<=`.
+- **Logical**: `&&` (AND), `||` (OR), `!` (NOT).
+- **Template Literals**: Use backticks `` `...` `` with `${expression}` to embed values inside strings.
+
+```js
+const price = 10;
+const qty = 3;
+const total = price * qty;
+const message = `Total is $${total}`;
+```
+
+## Coding Exercise
+
+In `main.js`:
+1. Set `sum` to the result of `15 + 27`.
+2. Set `product` to the result of `8 * 6`.
+3. Set `isAdult` using a comparison expression that evaluates to `true` (e.g. `20 >= 18`).
+4. Set `summary` to a template literal string containing both `sum` and `product` (e.g. `` `Sum: ${sum}, Product: ${product}` ``).
+
+<ExerciseGate client:load lessonId="operators-and-expressions" />

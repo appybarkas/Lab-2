@@ -1,0 +1,26 @@
+---
+type: lesson
+title: "Step 3: JS Logic, Playwright Grade & PDF"
+focus: /main.js
+---
+import { CalculatorGrader } from '../../../../../components/CalculatorGrader';
+
+# Step 3: Calculator JavaScript Logic & Final Evaluation
+
+Now bring your calculator to life in `main.js`!
+
+Your JavaScript code should:
+1. Track `currentInput` (e.g. `'0'`), `previousInput`, and `operator`.
+2. Listen for clicks on all `<button>` elements inside `.buttons`.
+3. Handle:
+   - **Digits (`0`-`9`) and `.`**: Append to `currentInput` (preventing multiple decimals in the same number).
+   - **Operators (`+`, `-`, `*`, `/`)**: Store the operator and `previousInput` (if an operation is already pending, compute the intermediate result).
+   - **Equals (`=`)**: Compute the result of `previousInput <op> currentInput` and display it.
+   - **Clear (`C`)**: Reset `currentInput` to `'0'`, `previousInput` to `''`, and `operator` to `null`.
+   - **Division by zero**: If dividing by `0`, display `'Error'` instead of crashing or showing `NaN`.
+
+## Playwright Automated Grading (Out of 5) & PDF Report
+
+When your calculator works in the preview, click **"Grade Calculator with Playwright (Out of 5)"** below. Playwright will test your app in a real headless Chromium browser against 5 criteria. Once graded, you can download your **non-editable, Google-watermarked PDF Project Report**.
+
+<CalculatorGrader client:load />

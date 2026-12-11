@@ -1,0 +1,30 @@
+---
+type: lesson
+title: DOM & Event Listeners
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# DOM & Event Listeners
+
+JavaScript interacts with web pages through the **Document Object Model (DOM)**:
+
+- `root.querySelector('#id')`: finds an element by CSS selector.
+- `element.textContent`: reads or updates the text inside an element.
+- `element.addEventListener('click', fn)`: runs `fn` whenever the user clicks the element.
+
+```js
+const btn = document.querySelector('#my-btn');
+const label = document.querySelector('#label');
+btn.addEventListener('click', () => {
+  label.textContent = 'Clicked!';
+});
+```
+
+## Coding Exercise
+
+In `main.js`, complete `setupClickCounter(root)` so that:
+- It finds `#inc-btn` and `#count-display` inside `root`.
+- Every click on `#inc-btn` increments a `count` variable (starting at `0`) and updates `#count-display.textContent` to `String(count)`.
+
+<ExerciseGate client:load lessonId="dom-and-events" />

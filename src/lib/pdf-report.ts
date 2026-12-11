@@ -1,0 +1,253 @@
+import crypto from 'node:crypto';
+import PDFDocument from 'pdfkit';
+import { chromium } from 'playwright';
+import { computeVerificationHash, type AuthUser, type SignedGradePayload } from './server-crypto';
+
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export async function generateNonEditableReportPdf(params: {
+  user: AuthUser;
+  grade: SignedGradePayload;
+  completedLessons: string[];
+}): Promise<Buffer> {
+  const { user, grade, completedLessons } = params;
+  const issuedAt = new Date().toISOString();
+  const verificationHash = computeVerificationHash({
+    sub: user.sub,
+    email: user.email,
+    score: grade.score,
+    gradedAt: grade.gradedAt,
+    issuedAt,
+  });
+
+  const watermarkText = `GOOGLE AUTH: ${user.email} • ID: ${user.sub} • GRADE: ${grade.score}/${grade.maxScore}`;
+
+  const criteriaRows = grade.criteria
+    .map(
+      (c) => `
+      <tr>
+        <td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-weight: 600; color: #0f172a;">
+          ${escapeHtml(c.name)}
+        </td>
+        <td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: center;">
+          <span style="display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; ${
+            c.passed
+              ? 'background: #dcfce7; color: #166534;'
+              : 'background: #fee2e2; color: #991b1b;'
+          }">
+            ${c.passed ? 'PASS' : 'FAIL'} (${c.points}/${c.maxPoints})
+          </span>
+        </td>
+        <td style="padding: 10px 12px; border-bottom: 1px solid #e2e8f0; font-size: 12px; color: #475569;">
+          ${escapeHtml(c.details)}
+        </td>
+      </tr>
+    `
+    )
+    .join('');
+
+  const lessonBadges =
+    completedLessons.length > 0
+      ? completedLessons
+          .map(
+            (l) =>
+              `<span style="display:inline-block; margin:3px 6px 3px 0; padding:4px 9px; background:#eff6ff; color:#1d4ed8; border:1px solid #bfdbfe; border-radius:6px; font-size:11px; font-weight:600;">✓ ${escapeHtml(
+                l
+              )}</span>`
+          )
+          .join('')
+      : '<span style="color:#64748b; font-size:12px;">No prerequisite lesson metadata supplied.</span>';
+
+  // Generate diagonal watermark tiles in SVG so they are baked into the rasterized image
+  const watermarkSvg = encodeURIComponent(`
+    <svg xmlns="http://www.w3.org/2000/svg" width="520" height="260">
+      <g transform="rotate(-28 260 130)">
+        <text x="20" y="130" font-family="Arial, sans-serif" font-size="14" font-weight="700" fill="rgba(15, 23, 42, 0.085)" letter-spacing="1">
+          ${escapeHtml(watermarkText)}
+        </text>
+      </g>
+    </svg>
+  `);
+
+  const reportHtml = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 794px;
+      min-height: 1123px;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #ffffff;
+      color: #0f172a;
+      position: relative;
+    }
+    .page {
+      position: relative;
+      width: 794px;
+      min-height: 1123px;
+      padding: 44px 48px;
+      overflow: hidden;
+    }
+    .watermark-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      pointer-events: none;
+      background-image: url("data:image/svg+xml,${watermarkSvg}");
+      background-repeat: repeat;
+    }
+    .content {
+      position: relative;
+      z-index: 10;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <div class="watermark-layer"></div>
+    <div class="content">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; border-bottom: 3px solid #1e293b; padding-bottom: 20px; margin-bottom: 24px;">
+        <div>
+          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #2563eb; font-weight: 700; margin-bottom: 6px;">
+            TutorialKit JavaScript &amp; Web Development Lab
+          </div>
+          <h1 style="margin: 0; font-size: 26px; font-weight: 800; color: #0f172a;">
+            Calculator App Project Report
+          </h1>
+          <p style="margin: 6px 0 0; font-size: 13px; color: #475569;">
+            Verified Automated Evaluation via Playwright &amp; Google Authentication
+          </p>
+        </div>
+        <div style="text-align: center; background: #0f172a; color: #ffffff; padding: 14px 22px; border-radius: 12px; min-width: 136px;">
+          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: #94a3b8; font-weight: 600;">
+            Final Grade
+          </div>
+          <div style="font-size: 34px; font-weight: 800; line-height: 1.15; margin-top: 2px; color: ${
+            grade.score >= 4 ? '#4ade80' : grade.score >= 3 ? '#facc15' : '#f87171'
+          };">
+            ${grade.score} / ${grade.maxScore}
+          </div>
+          <div style="font-size: 10px; color: #cbd5e1; margin-top: 2px;">Playwright Verified</div>
+        </div>
+      </div>
+
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 16px 20px; margin-bottom: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
+        <div>
+          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Student Name</div>
+          <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">${escapeHtml(user.name)}</div>
+        </div>
+        <div>
+          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Google Account Email</div>
+          <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">${escapeHtml(user.email)}</div>
+        </div>
+        <div>
+          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Google Subject ID</div>
+          <div style="font-size: 12px; font-family: monospace; color: #334155; margin-top: 2px;">${escapeHtml(user.sub)}</div>
+        </div>
+        <div>
+          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Graded Timestamp (UTC)</div>
+          <div style="font-size: 12px; font-family: monospace; color: #334155; margin-top: 2px;">${escapeHtml(grade.gradedAt)}</div>
+        </div>
+      </div>
+
+      <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0 0 10px;">
+        Playwright Automated Evaluation Breakdown (Out of 5)
+      </h2>
+      <table style="width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; margin-bottom: 24px;">
+        <thead>
+          <tr style="background: #f1f5f9;">
+            <th style="text-align: left; padding: 10px 12px; font-size: 12px; color: #334155; border-bottom: 1px solid #cbd5e1;">Criterion</th>
+            <th style="text-align: center; padding: 10px 12px; font-size: 12px; color: #334155; border-bottom: 1px solid #cbd5e1; width: 115px;">Result</th>
+            <th style="text-align: left; padding: 10px 12px; font-size: 12px; color: #334155; border-bottom: 1px solid #cbd5e1;">Observation</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${criteriaRows}
+        </tbody>
+      </table>
+
+      <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0 0 10px;">
+        Completed JavaScript &amp; Project Lessons (${completedLessons.length})
+      </h2>
+      <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; margin-bottom: 26px;">
+        ${lessonBadges}
+      </div>
+
+      <div style="margin-top: 32px; border-top: 2px dashed #cbd5e1; padding-top: 16px; display: flex; justify-content: space-between; align-items: center;">
+        <div>
+          <div style="font-size: 11px; font-weight: 700; color: #0f172a;">NON-EDITABLE TAMPER-EVIDENT DOCUMENT</div>
+          <div style="font-size: 11px; color: #475569; margin-top: 3px;">
+            Watermarked with Google Auth identity and rasterized with PDF modification lock.
+          </div>
+          <div style="font-size: 11px; font-family: monospace; color: #1e293b; margin-top: 5px;">
+            Verification Hash: ${verificationHash}
+          </div>
+        </div>
+        <div style="text-align: right; font-size: 11px; color: #64748b;">
+          Issued: ${escapeHtml(issuedAt)}
+        </div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>`;
+
+  const browser = await chromium.launch({ headless: true });
+  let pngBuffer: Buffer;
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 794, height: 1123 },
+      deviceScaleFactor: 2,
+    });
+    const page = await context.newPage();
+    await page.setContent(reportHtml, { waitUntil: 'load' });
+    pngBuffer = await page.screenshot({ type: 'png', fullPage: true });
+  } finally {
+    await browser.close();
+  }
+
+  // Embed the flattened PNG into a permission-locked PDF so neither watermark nor grade can be edited.
+  return new Promise<Buffer>((resolve, reject) => {
+    const ownerPassword = crypto.randomBytes(24).toString('hex');
+    const doc = new PDFDocument({
+      size: 'A4',
+      margin: 0,
+      userPassword: '',
+      ownerPassword,
+      permissions: {
+        printing: 'highResolution',
+        modifying: false,
+        copying: false,
+        annotating: false,
+        fillingForms: false,
+        contentAccessibility: false,
+        documentAssembly: false,
+      },
+      info: {
+        Title: `Calculator Project Report - ${user.email}`,
+        Author: 'TutorialKit JS & Calculator Lab',
+        Subject: `Grade ${grade.score}/${grade.maxScore} | Hash ${verificationHash}`,
+      },
+    });
+
+    const chunks: Buffer[] = [];
+    doc.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    doc.on('end', () => resolve(Buffer.concat(chunks)));
+    doc.on('error', reject);
+
+    // A4 in PDF points is 595.28 x 841.89
+    doc.image(pngBuffer, 0, 0, { width: 595.28, height: 841.89 });
+    doc.end();
+  });
+}

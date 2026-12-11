@@ -1,0 +1,31 @@
+---
+type: lesson
+title: Objects & Destructuring
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Objects & Destructuring
+
+Objects group related properties and methods using key-value pairs:
+
+```js
+const user = {
+  name: 'Grace',
+  score: 10,
+  increment() {
+    this.score += 1;
+  },
+};
+
+const { name, score } = user; // destructuring
+```
+
+## Coding Exercise
+
+In `main.js`, complete the `calculatorState` object:
+- `currentValue`: starts at `0`
+- `add(n)`: adds `n` to `this.currentValue` and returns the updated `this.currentValue`
+- `reset()`: sets `this.currentValue = 0` and returns `0`
+
+<ExerciseGate client:load lessonId="objects" />

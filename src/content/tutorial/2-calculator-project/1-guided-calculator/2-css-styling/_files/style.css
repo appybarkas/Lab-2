@@ -1,0 +1,22 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0f172a;
+  font-family: system-ui, sans-serif;
+}
+
+.calculator {
+  width: 300px;
+  background: #1e293b;
+  padding: 18px;
+  border-radius: 16px;
+}
+
+/* TODO: Style #display, .buttons (using display: grid), and button */

@@ -1,0 +1,90 @@
+import { CURRICULUM_LESSONS } from './curriculum';
+
+export interface ClientUser {
+  sub: string;
+  email: string;
+  name: string;
+  picture?: string;
+  provider: 'google' | 'google-demo';
+}
+
+export interface AuthState {
+  user: ClientUser | null;
+  sessionToken: string | null;
+}
+
+const AUTH_STORAGE_KEY = 'tk_google_auth_v1';
+const PROGRESS_PREFIX = 'tk_lesson_progress_v1_';
+
+export function getAuthState(): AuthState {
+  if (typeof window === 'undefined') return { user: null, sessionToken: null };
+  try {
+    const raw = localStorage.getItem(AUTH_STORAGE_KEY);
+    if (!raw) return { user: null, sessionToken: null };
+    const parsed = JSON.parse(raw) as AuthState;
+    if (parsed?.user?.sub && parsed?.sessionToken) {
+      return parsed;
+    }
+    return { user: null, sessionToken: null };
+  } catch {
+    return { user: null, sessionToken: null };
+  }
+}
+
+export function setAuthState(state: AuthState): void {
+  if (typeof window === 'undefined') return;
+  if (!state.user || !state.sessionToken) {
+    localStorage.removeItem(AUTH_STORAGE_KEY);
+  } else {
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(state));
+  }
+  window.dispatchEvent(new CustomEvent('tk-auth-changed', { detail: state }));
+}
+
+export function signOut(): void {
+  setAuthState({ user: null, sessionToken: null });
+}
+
+export function getCompletedLessonIds(sub?: string): string[] {
+  if (typeof window === 'undefined') return [];
+  const userSub = sub || getAuthState().user?.sub;
+  if (!userSub) return [];
+  try {
+    const raw = localStorage.getItem(`${PROGRESS_PREFIX}${userSub}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markLessonCompleted(lessonId: string): string[] {
+  const { user } = getAuthState();
+  if (!user?.sub || typeof window === 'undefined') return [];
+  const current = new Set(getCompletedLessonIds(user.sub));
+  current.add(lessonId);
+  const next = Array.from(current);
+  localStorage.setItem(`${PROGRESS_PREFIX}${user.sub}`, JSON.stringify(next));
+  window.dispatchEvent(new CustomEvent('tk-progress-changed', { detail: next }));
+  return next;
+}
+
+export function isLessonUnlocked(lessonIndex: number, completedIds: string[]): boolean {
+  if (lessonIndex <= 0) return true;
+  for (let i = 0; i < lessonIndex; i++) {
+    if (!completedIds.includes(CURRICULUM_LESSONS[i].id)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function getFurthestUnlockedLessonPath(completedIds: string[]): string {
+  for (let i = 0; i < CURRICULUM_LESSONS.length; i++) {
+    if (!completedIds.includes(CURRICULUM_LESSONS[i].id)) {
+      return CURRICULUM_LESSONS[i].path;
+    }
+  }
+  return CURRICULUM_LESSONS[CURRICULUM_LESSONS.length - 1].path;
+}

@@ -1,0 +1,31 @@
+---
+type: lesson
+title: Conditionals & Branching
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Conditionals & Branching
+
+Conditionals let your program make decisions based on boolean expressions:
+
+```js
+if (score >= 90) {
+  grade = 'A';
+} else if (score >= 75) {
+  grade = 'B';
+} else {
+  grade = 'C';
+}
+```
+
+You can also use the **ternary operator** (`condition ? valueIfTrue : valueIfFalse`) or `switch` statements for multi-branch matching.
+
+## Coding Exercise
+
+In `main.js`, complete the function `classifyNumber(n)` so that it returns:
+- `"positive"` if `n > 0`
+- `"negative"` if `n < 0`
+- `"zero"` if `n === 0`
+
+<ExerciseGate client:load lessonId="conditionals" />

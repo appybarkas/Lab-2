@@ -1,0 +1,274 @@
+export interface TestResult {
+  passed: boolean;
+  checks: { name: string; ok: boolean; message: string }[];
+}
+
+function getFile(files: Record<string, string>, name: string): string {
+  return files[`/${name}`] ?? files[name] ?? '';
+}
+
+function runJsModule(code: string, returnExpr: string): unknown {
+  const cleaned = code
+    .replace(/^\s*import\s+.*?from\s+['"].*?['"];?\s*$/gm, '')
+    .replace(/export\s+default\s+/g, '')
+    .replace(/export\s+(?=(const|let|var|function|class)\b)/g, '');
+  const fn = new Function(`${cleaned}\n;return (${returnExpr});`);
+  return fn();
+}
+
+export function evaluateExercise(lessonId: string, files: Record<string, string>): TestResult {
+  const js = getFile(files, 'main.js');
+  const html = getFile(files, 'index.html');
+  const css = getFile(files, 'style.css');
+
+  try {
+    switch (lessonId) {
+      case 'variables-and-types': {
+        const res = runJsModule(
+          js,
+          '{ studentName: typeof studentName !== "undefined" ? studentName : undefined, age: typeof age !== "undefined" ? age : undefined, isEnrolled: typeof isEnrolled !== "undefined" ? isEnrolled : undefined }'
+        ) as Record<string, unknown>;
+        const checks = [
+          {
+            name: 'studentName is a non-empty string',
+            ok: typeof res.studentName === 'string' && res.studentName.trim().length > 0,
+            message: `Got ${JSON.stringify(res.studentName)}`,
+          },
+          {
+            name: 'age is a positive number',
+            ok: typeof res.age === 'number' && res.age > 0,
+            message: `Got ${JSON.stringify(res.age)}`,
+          },
+          {
+            name: 'isEnrolled is a boolean (true)',
+            ok: res.isEnrolled === true,
+            message: `Got ${JSON.stringify(res.isEnrolled)}`,
+          },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'operators-and-expressions': {
+        const res = runJsModule(
+          js,
+          '{ sum: typeof sum !== "undefined" ? sum : undefined, product: typeof product !== "undefined" ? product : undefined, isAdult: typeof isAdult !== "undefined" ? isAdult : undefined, summary: typeof summary !== "undefined" ? summary : undefined }'
+        ) as Record<string, unknown>;
+        const checks = [
+          {
+            name: 'sum equals 15 + 27 (42)',
+            ok: res.sum === 42,
+            message: `Expected 42, got ${JSON.stringify(res.sum)}`,
+          },
+          {
+            name: 'product equals 8 * 6 (48)',
+            ok: res.product === 48,
+            message: `Expected 48, got ${JSON.stringify(res.product)}`,
+          },
+          {
+            name: 'isAdult is boolean true',
+            ok: res.isAdult === true,
+            message: `Expected true, got ${JSON.stringify(res.isAdult)}`,
+          },
+          {
+            name: 'summary includes "42" and "48"',
+            ok: typeof res.summary === 'string' && res.summary.includes('42') && res.summary.includes('48'),
+            message: `Got ${JSON.stringify(res.summary)}`,
+          },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'conditionals': {
+        const classify = runJsModule(
+          js,
+          'typeof classifyNumber === "function" ? classifyNumber : null'
+        ) as ((n: number) => string) | null;
+        if (!classify) {
+          return {
+            passed: false,
+            checks: [{ name: 'classifyNumber function exists', ok: false, message: 'Define function classifyNumber(n)' }],
+          };
+        }
+        const checks = [
+          {
+            name: 'classifyNumber(10) === "positive"',
+            ok: classify(10) === 'positive',
+            message: `Got ${JSON.stringify(classify(10))}`,
+          },
+          {
+            name: 'classifyNumber(-5) === "negative"',
+            ok: classify(-5) === 'negative',
+            message: `Got ${JSON.stringify(classify(-5))}`,
+          },
+          {
+            name: 'classifyNumber(0) === "zero"',
+            ok: classify(0) === 'zero',
+            message: `Got ${JSON.stringify(classify(0))}`,
+          },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'loops': {
+        const sumToN = runJsModule(js, 'typeof sumToN === "function" ? sumToN : null') as ((n: number) => number) | null;
+        if (!sumToN) {
+          return {
+            passed: false,
+            checks: [{ name: 'sumToN function exists', ok: false, message: 'Define function sumToN(n)' }],
+          };
+        }
+        const checks = [
+          { name: 'sumToN(5) === 15', ok: sumToN(5) === 15, message: `Got ${JSON.stringify(sumToN(5))}` },
+          { name: 'sumToN(10) === 55', ok: sumToN(10) === 55, message: `Got ${JSON.stringify(sumToN(10))}` },
+          { name: 'sumToN(0) === 0', ok: sumToN(0) === 0, message: `Got ${JSON.stringify(sumToN(0))}` },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'functions': {
+        const calculate = runJsModule(
+          js,
+          'typeof calculate === "function" ? calculate : null'
+        ) as ((a: number, b: number, op: string) => number | string) | null;
+        if (!calculate) {
+          return {
+            passed: false,
+            checks: [{ name: 'calculate function exists', ok: false, message: 'Define function calculate(a, b, op)' }],
+          };
+        }
+        const checks = [
+          { name: 'calculate(6, 3, "+") === 9', ok: calculate(6, 3, '+') === 9, message: `Got ${calculate(6, 3, '+')}` },
+          { name: 'calculate(6, 3, "-") === 3', ok: calculate(6, 3, '-') === 3, message: `Got ${calculate(6, 3, '-')}` },
+          { name: 'calculate(6, 3, "*") === 18', ok: calculate(6, 3, '*') === 18, message: `Got ${calculate(6, 3, '*')}` },
+          { name: 'calculate(6, 3, "/") === 2', ok: calculate(6, 3, '/') === 2, message: `Got ${calculate(6, 3, '/')}` },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'arrays': {
+        const doubleEvens = runJsModule(
+          js,
+          'typeof doubleEvens === "function" ? doubleEvens : null'
+        ) as ((nums: number[]) => number[]) | null;
+        if (!doubleEvens) {
+          return {
+            passed: false,
+            checks: [{ name: 'doubleEvens function exists', ok: false, message: 'Define function doubleEvens(nums)' }],
+          };
+        }
+        const r1 = doubleEvens([1, 2, 3, 4, 5, 6]);
+        const r2 = doubleEvens([1, 3, 5]);
+        const checks = [
+          {
+            name: 'doubleEvens([1,2,3,4,5,6]) returns [4, 8, 12]',
+            ok: JSON.stringify(r1) === JSON.stringify([4, 8, 12]),
+            message: `Got ${JSON.stringify(r1)}`,
+          },
+          {
+            name: 'doubleEvens([1,3,5]) returns []',
+            ok: JSON.stringify(r2) === JSON.stringify([]),
+            message: `Got ${JSON.stringify(r2)}`,
+          },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'objects': {
+        const calcObj = runJsModule(
+          js,
+          'typeof calculatorState !== "undefined" ? calculatorState : null'
+        ) as { currentValue?: number; add?: (n: number) => number; reset?: () => number } | null;
+        if (!calcObj || typeof calcObj !== 'object') {
+          return {
+            passed: false,
+            checks: [{ name: 'calculatorState object exists', ok: false, message: 'Define calculatorState object' }],
+          };
+        }
+        const hasMethods = typeof calcObj.add === 'function' && typeof calcObj.reset === 'function';
+        let addRes: unknown = null;
+        let resetRes: unknown = null;
+        if (hasMethods) {
+          calcObj.reset!();
+          calcObj.add!(5);
+          addRes = calcObj.add!(3);
+          resetRes = calcObj.reset!();
+        }
+        const checks = [
+          { name: 'calculatorState has add() and reset() methods', ok: hasMethods, message: hasMethods ? 'OK' : 'Missing methods' },
+          { name: 'reset() -> add(5) -> add(3) results in 8', ok: addRes === 8, message: `Got ${JSON.stringify(addRes)}` },
+          { name: 'reset() resets currentValue to 0', ok: resetRes === 0 && calcObj.currentValue === 0, message: `Got ${JSON.stringify(calcObj.currentValue)}` },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'dom-and-events': {
+        const container = document.createElement('div');
+        container.innerHTML = `<button id="inc-btn">+1</button><span id="count-display">0</span>`;
+        const setupCounter = runJsModule(
+          js,
+          'typeof setupClickCounter === "function" ? setupClickCounter : null'
+        ) as ((root: HTMLElement) => void) | null;
+        if (!setupCounter) {
+          return {
+            passed: false,
+            checks: [{ name: 'setupClickCounter(root) exists', ok: false, message: 'Define setupClickCounter(root)' }],
+          };
+        }
+        setupCounter(container);
+        const btn = container.querySelector('#inc-btn') as HTMLButtonElement | null;
+        const disp = container.querySelector('#count-display');
+        btn?.click();
+        btn?.click();
+        const afterTwo = disp?.textContent?.trim();
+        const checks = [
+          {
+            name: 'Clicking #inc-btn twice updates #count-display to "2"',
+            ok: afterTwo === '2',
+            message: `Got ${JSON.stringify(afterTwo)}`,
+          },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'calculator-html': {
+        const doc = new DOMParser().parseFromString(html, 'text/html');
+        const display = doc.querySelector('#display');
+        const buttons = Array.from(doc.querySelectorAll('button')).map((b) => b.textContent?.trim() || '');
+        const hasDigits = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'].every((d) => buttons.includes(d));
+        const hasOps = ['+', '-', '*', '/', '=', 'C', '.'].every((op) => buttons.includes(op));
+        const checks = [
+          { name: 'Has #display element', ok: Boolean(display), message: display ? 'Found #display' : 'Missing #display' },
+          { name: 'Has all digit buttons 0-9', ok: hasDigits, message: hasDigits ? 'All 0-9 present' : 'Missing one or more digits' },
+          { name: 'Has +, -, *, /, =, C, . buttons', ok: hasOps, message: hasOps ? 'All operator/control buttons present' : 'Missing one or more operator/control buttons' },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      case 'calculator-css': {
+        const hasGrid = /display\s*:\s*grid/i.test(css);
+        const hasDisplayStyle = /#display|\.display/i.test(css);
+        const hasButtonStyle = /button/i.test(css);
+        const checks = [
+          { name: 'Uses CSS Grid (display: grid) for button layout', ok: hasGrid, message: hasGrid ? 'Found display: grid' : 'Add display: grid to your button container' },
+          { name: 'Styles #display', ok: hasDisplayStyle, message: hasDisplayStyle ? 'Found #display styles' : 'Add styles for #display' },
+          { name: 'Styles button elements', ok: hasButtonStyle, message: hasButtonStyle ? 'Found button styles' : 'Add styles for button' },
+        ];
+        return { passed: checks.every((c) => c.ok), checks };
+      }
+
+      default:
+        return { passed: false, checks: [{ name: 'Unknown lesson', ok: false, message: lessonId }] };
+    }
+  } catch (err) {
+    return {
+      passed: false,
+      checks: [
+        {
+          name: 'Code execution without syntax/runtime errors',
+          ok: false,
+          message: err instanceof Error ? err.message : String(err),
+        },
+      ],
+    };
+  }
+}

@@ -1,0 +1,28 @@
+---
+type: lesson
+title: Functions & Scope
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Functions & Scope
+
+Functions package reusable logic that accepts **parameters** and returns a **result**:
+
+```js
+// Function declaration
+function add(a, b) {
+  return a + b;
+}
+
+// Arrow function
+const multiply = (a, b) => a * b;
+```
+
+Variables declared inside a function with `let` or `const` are **locally scoped** to that function.
+
+## Coding Exercise
+
+In `main.js`, implement `calculate(a, b, op)` to support `'+'`, `'-'`, `'*'`, and `'/'` (returning `a + b`, `a - b`, `a * b`, or `a / b`).
+
+<ExerciseGate client:load lessonId="functions" />

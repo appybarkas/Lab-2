@@ -1,0 +1,41 @@
+---
+type: lesson
+title: Variables & Data Types
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Variables & Data Types
+
+In JavaScript, **variables** store data values. Modern JavaScript uses two main keywords to declare variables:
+
+- `const`: Declares a constant reference that cannot be reassigned.
+- `let`: Declares a block-scoped variable that can be reassigned later.
+
+## Primitive Data Types
+
+1. **String**: Text wrapped in quotes (`"hello"`, `'world'`, or `` `template` ``).
+2. **Number**: Integers and floating-point numbers (`42`, `3.14`).
+3. **Boolean**: Logical values `true` or `false`.
+4. **Undefined & Null**: `undefined` means a variable has not been assigned; `null` represents an intentional empty value.
+
+You can inspect any value's type using `typeof`:
+
+```js
+const greeting = 'Hello JS';
+let score = 100;
+const passed = true;
+
+console.log(typeof greeting); // "string"
+console.log(typeof score);    // "number"
+console.log(typeof passed);   // "boolean"
+```
+
+## Coding Exercise
+
+In `main.js`, declare the following three variables:
+1. `studentName` — a non-empty **string** (e.g. `"Ada Lovelace"`).
+2. `age` — a positive **number** (e.g. `21`).
+3. `isEnrolled` — a **boolean** set to `true`.
+
+<ExerciseGate client:load lessonId="variables-and-types" />

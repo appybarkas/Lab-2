@@ -1,0 +1,27 @@
+---
+type: lesson
+title: Loops & Iteration
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Loops & Iteration
+
+Loops repeat a block of code multiple times:
+
+- `for` loop: great when you know how many iterations you need.
+- `while` loop: repeats while a condition stays `true`.
+- `for...of`: iterates directly over elements of an array or iterable.
+
+```js
+let total = 0;
+for (let i = 1; i <= 5; i++) {
+  total += i;
+}
+```
+
+## Coding Exercise
+
+Complete `sumToN(n)` in `main.js` using a loop so that it returns the sum of all integers from `1` to `n` (and `0` if `n <= 0`).
+
+<ExerciseGate client:load lessonId="loops" />

@@ -9,7 +9,10 @@ export const POST: APIRoute = async ({ request }) => {
   try {
     const body = await request.json();
     const clientId = process.env.PUBLIC_GOOGLE_CLIENT_ID || import.meta.env.PUBLIC_GOOGLE_CLIENT_ID || '';
+    // Demo login accepts any typed email with no password/verification, so it
+    // is development-only. In production it must stay off regardless of .env.
     const allowDemo =
+      import.meta.env.DEV &&
       (process.env.PUBLIC_ALLOW_DEMO_GOOGLE_AUTH || import.meta.env.PUBLIC_ALLOW_DEMO_GOOGLE_AUTH) === 'true';
 
     let userPayload: AuthUser | null = null;
@@ -21,8 +24,8 @@ export const POST: APIRoute = async ({ request }) => {
         audience: clientId,
       });
       const payload = ticket.getPayload();
-      if (!payload || !payload.email || !payload.sub) {
-        return new Response(JSON.stringify({ error: 'Invalid Google ID token payload' }), {
+      if (!payload || !payload.email || !payload.sub || payload.email_verified !== true) {
+        return new Response(JSON.stringify({ error: 'Invalid or unverified Google ID token payload' }), {
           status: 401,
           headers: { 'Content-Type': 'application/json' },
         });

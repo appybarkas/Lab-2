@@ -147,3 +147,30 @@ string | [port: number, title: string] | { port: number, title: string }
 ```
 
 In most cases, metadata is inherited. For example, if you specify a `mainCommand` on a chapter without specifying it on any of its lessons, each lesson will use the `mainCommand` from its respective chapter. This extends to chapter and parts as well.
+
+## Google Sign-In & Exercise Solutions
+
+### Login with Google
+Real Google login uses Google Identity Services (button in the top bar,
+One Tap prompt from exercise gates) with the ID token verified server-side
+in `src/pages/api/auth/google.ts`. To enable it:
+
+1. Create an OAuth 2.0 **Web application** client in
+   [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
+   with authorized JavaScript origins `http://localhost:4321` (dev) and your
+   production domain.
+2. Copy `.env.example` to `.env` and set `PUBLIC_GOOGLE_CLIENT_ID` to the
+   client ID (no client secret needed) and a strong `AUTH_SECRET`
+   (`openssl rand -hex 32`, required in production).
+3. Restart the dev server / redeploy.
+
+The fake "demo" login (any typed email) only works under `npm run dev` when
+`PUBLIC_ALLOW_DEMO_GOOGLE_AUTH=true` and no client ID is set; it is disabled
+in production builds.
+
+### No solutions are shipped to students
+TutorialKit bundles every `_solution/` folder into a public
+`*-solution.json` file that any student could download. Therefore this repo
+contains **no `_solution/` folders at all** (and `.gitignore` blocks them).
+Grading does not need them: `src/lib/exercise-tests.ts` checks student code
+against assertions and the calculator is graded server-side with Playwright.

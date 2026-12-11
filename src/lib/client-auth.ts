@@ -6,6 +6,8 @@ export interface ClientUser {
   name: string;
   picture?: string;
   provider: 'google' | 'google-demo';
+  iat?: number;
+  exp?: number;
 }
 
 export interface AuthState {
@@ -23,6 +25,11 @@ export function getAuthState(): AuthState {
     if (!raw) return { user: null, sessionToken: null };
     const parsed = JSON.parse(raw) as AuthState;
     if (parsed?.user?.sub && parsed?.sessionToken) {
+      // Server sessions expire after 24h; drop stale ones locally too.
+      if (typeof parsed.user.exp === 'number' && Date.now() > parsed.user.exp) {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        return { user: null, sessionToken: null };
+      }
       return parsed;
     }
     return { user: null, sessionToken: null };

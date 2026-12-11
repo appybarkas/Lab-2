@@ -15,12 +15,16 @@ declare global {
         id: {
           initialize: (config: {
             client_id: string;
+            auto_select?: boolean;
             callback: (response: { credential: string }) => void;
+            prompt_listener?: (notification: { isNotDisplayed: () => boolean; isSkippedMoment: () => boolean }) => void;
           }) => void;
           renderButton: (
             parent: HTMLElement,
             options: { theme?: string; size?: string; text?: string; shape?: string }
           ) => void;
+          prompt: () => void;
+          disableAutoSelect: () => void;
         };
       };
     };
@@ -36,9 +40,13 @@ export function GoogleAuthBar() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const gsiBtnRef = useRef<HTMLDivElement>(null);
+  const gsiReadyRef = useRef(false);
 
   const clientId = import.meta.env.PUBLIC_GOOGLE_CLIENT_ID || '';
-  const allowDemo = import.meta.env.PUBLIC_ALLOW_DEMO_GOOGLE_AUTH === 'true';
+  // The fake "demo" login (any email, no password) must NEVER be available in a
+  // production build — it would let anyone impersonate any student email.
+  // It only exists so local development works before a real OAuth client ID is set.
+  const allowDemo = import.meta.env.DEV && import.meta.env.PUBLIC_ALLOW_DEMO_GOOGLE_AUTH === 'true';
 
   const syncState = () => {
     const auth = getAuthState();
@@ -51,8 +59,19 @@ export function GoogleAuthBar() {
     const onAuth = () => syncState();
     const onProg = () => syncState();
     const onOpenModal = () => {
-      if (!clientId && allowDemo) {
+      if (clientId) {
+        // Real Google mode: bring the user to the Sign-in button and show the
+        // Google One Tap prompt. (Previously this did nothing when a real
+        // client ID was configured, so the "Sign in with Google" buttons in
+        // ExerciseGate / CalculatorGrader appeared broken.)
+        gsiBtnRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (gsiReadyRef.current && window.google?.accounts?.id?.prompt) {
+          window.google.accounts.id.prompt();
+        }
+      } else if (allowDemo) {
         setShowDemoModal(true);
+      } else {
+        setError('Google Sign-In is not configured. Set PUBLIC_GOOGLE_CLIENT_ID in .env (see README).');
       }
     };
     window.addEventListener('tk-auth-changed', onAuth);
@@ -72,6 +91,7 @@ export function GoogleAuthBar() {
       if (!window.google?.accounts?.id || !gsiBtnRef.current) return false;
       window.google.accounts.id.initialize({
         client_id: clientId,
+        auto_select: false,
         callback: async ({ credential }) => {
           setLoading(true);
           setError('');
@@ -91,6 +111,7 @@ export function GoogleAuthBar() {
           }
         },
       });
+      gsiReadyRef.current = true;
       gsiBtnRef.current.innerHTML = '';
       window.google.accounts.id.renderButton(gsiBtnRef.current, {
         theme: 'outline',
@@ -102,12 +123,30 @@ export function GoogleAuthBar() {
     };
 
     if (!initGsi()) {
+      let attempts = 0;
       const timer = setInterval(() => {
-        if (initGsi()) clearInterval(timer);
+        attempts += 1;
+        if (initGsi()) {
+          clearInterval(timer);
+        } else if (attempts >= 20) {
+          // ~6s: GSI script blocked/offline — tell the user instead of an empty gap.
+          clearInterval(timer);
+          setError('Google Sign-In failed to load. Check your connection and reload.');
+        }
       }, 300);
       return () => clearInterval(timer);
     }
   }, [user, clientId]);
+
+  const handleSignOut = () => {
+    // Stop Google from silently re-selecting the account on the next prompt.
+    try {
+      window.google?.accounts?.id?.disableAutoSelect?.();
+    } catch {
+      // GSI script may not be loaded; local sign-out still applies.
+    }
+    signOut();
+  };
 
   const handleDemoSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -154,7 +193,7 @@ export function GoogleAuthBar() {
         </div>
         <button
           type="button"
-          onClick={signOut}
+          onClick={handleSignOut}
           className="px-2.5 py-1 rounded-md text-xs font-medium border border-tk-elements-app-borderColor hover:bg-red-500/10 hover:text-red-500 transition-colors cursor-pointer"
         >
           Sign out

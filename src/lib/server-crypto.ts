@@ -1,7 +1,14 @@
 import crypto from 'node:crypto';
 
 function getSecret(): string {
-  return process.env.AUTH_SECRET || import.meta.env.AUTH_SECRET || 'lab2-tutorialkit-dev-secret-2026';
+  const secret = process.env.AUTH_SECRET || import.meta.env.AUTH_SECRET;
+  if (secret) return secret;
+  // Never fall back to a hard-coded secret in production: anyone who has seen
+  // this repo could forge session/grade tokens with it. Fail closed instead.
+  if (import.meta.env.PROD) {
+    throw new Error('AUTH_SECRET environment variable is not configured');
+  }
+  return 'dev-only-insecure-secret-do-not-use-in-production';
 }
 
 export interface AuthUser {
@@ -41,6 +48,11 @@ export function signPayload(payload: object): string {
 
 export function verifySignedPayload<T extends { exp?: number }>(token: string): T | null {
   if (!token || typeof token !== 'string' || !token.includes('.')) {
+    return null;
+  }
+  try {
+    getSecret();
+  } catch {
     return null;
   }
   const [encoded, sig] = token.split('.');

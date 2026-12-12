@@ -39,6 +39,25 @@ console.log(book.describe());  // prints: Dune has 412 pages.
 
 Line by line: the object groups two facts (`title`, `pages`) and one action (`describe`). `book.title` uses dot notation to read the `title` property. Inside `describe`, `this.title` means "the title property of this very object". Calling `book.describe()` runs the method and returns the sentence.
 
+### Unpacking properties with destructuring
+
+Often you only need one or two properties as their own variables. **Destructuring** unpacks them in one line — the variable names must match the property names:
+
+```js
+const { title, pages } = book;
+
+console.log(title);  // prints: Dune
+console.log(pages);  // prints: 412
+```
+
+Now `title` and `pages` are ordinary variables you can use anywhere, without writing `book.` every time. Destructuring only copies the values out — `book` itself is unchanged.
+
+### How to run and check your work
+
+- Your code lives in the `main.js` file in the editor on the right. Add `console.log(...)` lines to see values while you work — output appears in the terminal/console area.
+- When you think the exercise is done, scroll to the **Coding Exercise** below and click **Run & Evaluate**. It runs your `main.js`, calls `calculatorState.add(...)` and `calculatorState.reset()`, and shows a checklist of what passed or failed.
+- You get **3 free attempts** per exercise. After that, each extra evaluation deducts 0.1 marks from your final project score — so read the feedback carefully before re-running. You may also **skip** an exercise (−0.2 marks) if you are stuck.
+
 ### Common beginner mistakes
 
 - Reading a property that does not exist: `book.author` when there is no `author` key gives `undefined` — check your spelling of keys.

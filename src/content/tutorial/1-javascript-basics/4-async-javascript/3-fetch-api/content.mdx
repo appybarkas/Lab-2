@@ -1,0 +1,103 @@
+---
+type: lesson
+title: Fetch API — Loading Data from the Web
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Fetch API: Loading Data from the Web
+
+## Start here: the big picture (beginners)
+
+Until now, all your data came from inside your own program — variables you typed yourself. Real websites need data from **other computers**: a product list from a shop server, weather for a city, posts from a social app. That data travels over the internet as text, usually in a format called **JSON** (JavaScript Object Notation — it looks almost exactly like a JavaScript object).
+
+The **Fetch API** is the browser's built-in way to ask a server for data and receive the answer. You give `fetch()` a web address (a **URL**), and it returns a **Promise** (from the Promises lesson) that resolves to a **Response** object. From that Response you read the actual data with `.json()`.
+
+Think of it like ordering food: `fetch(url)` places the order and gives you a receipt (the Promise). When the kitchen finishes, the receipt resolves to your meal (the Response). `.json()` is unwrapping the meal into usable ingredients.
+
+### Words to know first
+
+- **API**: a service that lets programs request data from another computer using agreed web addresses.
+- **URL**: the web address you request, such as `https://jsonplaceholder.typicode.com/users/1`.
+- **`fetch(url)`**: starts the request and returns a Promise that resolves to a Response object.
+- **Response**: the server's reply object. It carries a status (did it work?) and the data itself.
+- **`response.ok`**: `true` when the server replied with a success status (200–299). A 404 "not found" still resolves the Promise — you must check `ok` yourself.
+- **JSON**: the text format servers usually send. It looks like a JavaScript object: `{ "id": 1, "name": "Leanne" }`.
+- **`.json()`**: a method on the Response that reads the body and parses the JSON text into a real JavaScript value. It also returns a Promise, so it needs `await`.
+
+### A tiny worked example
+
+This example loads one blog post and prints its title:
+
+```js
+async function loadPostTitle(id) {
+  const res = await fetch(`https://jsonplaceholder.typicode.com/posts/${id}`);
+  if (!res.ok) {
+    throw new Error(`Request failed with status ${res.status}`);
+  }
+  const post = await res.json();
+  return post.title;
+}
+
+const title = await loadPostTitle(1);
+console.log(title);  // prints something like: sunt aut facere repellat provident
+```
+
+Line by line:
+
+1. `async function loadPostTitle(id)` — an async function, so it can use `await` and always returns a Promise.
+2. `await fetch(...)` — starts the request to the posts URL and waits. `res` is the Response object (the server's reply envelope), **not** the data yet.
+3. `if (!res.ok) { throw ... }` — checks the status. If the server answered 404 or 500, we stop with an error instead of pretending the data is fine.
+4. `await res.json()` — unwraps the Response body and parses the JSON text into a JavaScript object called `post`.
+5. `return post.title;` — hands the title back to the caller.
+
+### Handling failure with try/catch
+
+Networks fail: the server may be down, the URL may be wrong, the device may be offline. Wrap the whole thing so a failure gives you a sensible fallback instead of a crashed program:
+
+```js
+async function loadPostTitleOrFallback(id) {
+  try {
+    const res = await fetch(`https://jsonplaceholder.typicode.com/posts/${id}`);
+    if (!res.ok) {
+      throw new Error(`Request failed with status ${res.status}`);
+    }
+    const post = await res.json();
+    return post.title;
+  } catch (error) {
+    return 'Untitled post';
+  }
+}
+```
+
+If anything inside the `try` throws — a network error, or our own `throw` for a bad status — execution jumps to `catch`, and the function returns `'Untitled post'`.
+
+### How to run and check your work
+
+- Your code lives in the `main.js` file in the editor on the right. You can call your functions and `console.log` the results — output appears in the terminal/console area. (This needs an internet connection; the example API above is a free practice service.)
+- When you think the exercise is done, scroll to the **Coding Exercise** below and click **Run & Evaluate**. It checks that both functions are declared `async`, that you use `fetch(...)` with `await`, that you check `res.ok`, parse with `.json()`, and handle errors with `try/catch`. It does not wait for the network during evaluation.
+- You get **3 free attempts** per exercise. After that, each extra evaluation deducts 0.1 marks from your final project score — so read the feedback carefully before re-running. You may also **skip** an exercise (−0.2 marks) if you are stuck.
+
+### Common beginner mistakes
+
+- Forgetting `await` on `fetch(...)`: without it, `res` is a Promise, not a Response, and `res.ok` is `undefined`. Always `await fetch(...)`.
+- Forgetting `await` on `.json()`: without it, `post` is a Promise, and `post.title` is `undefined`. The data only exists after the awaited `.json()`.
+- Not checking `res.ok`: a missing page (404) does **not** reject the Promise. Without the check, you try to read a title from an error message.
+- Reading properties off the Response directly: `res.title` is `undefined` — the data lives in the parsed JSON (`post.title`), not on the Response envelope.
+- Forgetting `async`: using `await` inside a plain function is a syntax error. Any function that awaits must be declared with `async`.
+
+### Quick recap
+
+- You can now request data from a web API with `fetch(url)`.
+- You know `fetch` resolves to a Response, and you check `response.ok` before trusting it.
+- You can unwrap the data with `await response.json()` and use it as a normal JavaScript value.
+- You can protect the whole flow with `try/catch` and return a fallback on failure.
+
+## Coding Exercise
+
+In `main.js`, complete both functions using the free practice API at `https://jsonplaceholder.typicode.com`:
+
+- `async function loadUser(id)`: fetch `` `https://jsonplaceholder.typicode.com/users/${id}` ``, throw an `Error` if `res.ok` is false, and return the awaited `res.json()` result.
+- `async function loadUserName(id)`: inside a `try` block, `await loadUser(id)` and return that user's `name`. In the `catch` block, return **your personal word from the blue box** above the Exercise Gate (different for every student).
+
+<ExerciseGate client:load lessonId="fetch-api" />

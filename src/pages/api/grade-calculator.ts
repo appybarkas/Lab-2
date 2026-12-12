@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
 import { gradeCalculatorWithPlaywright } from '../../lib/playwright-grader';
+import { getCalculatorProjectVariant } from '../../lib/variants';
+import { CURRICULUM_LESSONS } from '../../lib/curriculum';
 import { signPayload, verifySignedPayload, type AuthUser, type SignedGradePayload } from '../../lib/server-crypto';
 
 export const prerender = false;
@@ -42,16 +44,59 @@ export const POST: APIRoute = async ({ request }) => {
     );
     const penalty = penaltyTenths / 10;
 
-    if (!html.trim() || !js.trim()) {
+    // Skipped exercises (client-tracked): each lesson skip deducts 0.2
+    // marks; skipping the final project itself deducts 2 marks. Sanitize:
+    // keep only known curriculum lesson ids, deduped.
+    const validLessonIds = new Set(CURRICULUM_LESSONS.map((l) => l.id));
+    const skipped: string[] = [];
+    if (Array.isArray(body?.skipped)) {
+      for (const raw of body.skipped as unknown[]) {
+        const id = String(raw || '');
+        if (validLessonIds.has(id) && !skipped.includes(id)) {
+          skipped.push(id);
+        }
+      }
+    }
+    const projectSkipped = skipped.includes('calculator-js');
+    const lessonSkipCount = skipped.filter((id) => id !== 'calculator-js').length;
+    // 0.2 = 2 tenths per lesson skip; project skip = 2 marks = 20 tenths.
+    const skipPenaltyTenths = lessonSkipCount * 2 + (projectSkipped ? 20 : 0);
+    const skipPenalty = skipPenaltyTenths / 10;
+    const totalPenalty = (penaltyTenths + skipPenaltyTenths) / 10;
+
+    if (!projectSkipped && (!html.trim() || !js.trim())) {
       return new Response(JSON.stringify({ error: 'Both index.html and main.js are required for grading.' }), {
         status: 400,
         headers: { 'Content-Type': 'application/json' },
       });
     }
 
-    const graded = await gradeCalculatorWithPlaywright({ html, css, js });
-    const finalScore = Math.max(0, Math.round((graded.score - penalty) * 10) / 10);
-    const report = { ...graded, penalty, finalScore, attempts };
+    // Skipped project: no Playwright run — raw score 0, single criterion.
+    // Penalties still stack (attempts + lesson skips + 2.0 project skip)
+    // and the final score floors at 0 below.
+    const graded = projectSkipped
+      ? {
+          score: 0,
+          maxScore: 5,
+          criteria: [
+            {
+              id: 'project-skipped',
+              name: 'Calculator project — skipped by student',
+              passed: false,
+              points: 0,
+              maxPoints: 5,
+              details: 'Student chose to skip the final project (−2 marks). No Playwright grading was run.',
+            },
+          ],
+          pageErrors: [] as string[],
+          gradedAt: new Date().toISOString(),
+        }
+      // Per-student grading: operands + personal code derived server-side
+      // from the verified session sub (never from client-sent data). The
+      // calculator itself is identical for every student.
+      : await gradeCalculatorWithPlaywright({ html, css, js }, getCalculatorProjectVariant(user.sub));
+    const finalScore = Math.max(0, Math.round((graded.score - totalPenalty) * 10) / 10);
+    const report = { ...graded, penalty, skipPenalty, skipped, totalPenalty, finalScore, attempts };
 
     const gradePayload: SignedGradePayload = {
       sub: user.sub,
@@ -60,6 +105,9 @@ export const POST: APIRoute = async ({ request }) => {
       maxScore: graded.maxScore,
       criteria: graded.criteria,
       penalty,
+      skipPenalty,
+      skipped,
+      totalPenalty,
       finalScore,
       attempts,
       gradedAt: graded.gradedAt,

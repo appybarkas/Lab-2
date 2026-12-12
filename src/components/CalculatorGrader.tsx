@@ -1,17 +1,28 @@
 import { useEffect, useState } from 'react';
 import tutorialStore from 'tutorialkit:store';
 import {
+  addFaceSnapshot,
   clearAllLocalState,
   FREE_ATTEMPTS,
   getAllAttempts,
   getAttemptCount,
   getAuthState,
   getCompletedLessonIds,
+  getFaceImage,
+  getCheatEvents,
+  getFaceSnapshots,
+  getSkippedLessonIds,
+  isSkipped,
   markLessonCompleted,
+  PROJECT_SKIP_PENALTY,
   recordAttempt,
+  recordSkip,
+  SKIP_PENALTY,
   type ClientUser,
 } from '../lib/client-auth';
+import { captureFaceSnapshot } from '../lib/face-capture';
 import { CURRICULUM_LESSONS } from '../lib/curriculum';
+import { getCalculatorCode } from '../lib/variants';
 
 interface GradeCriterion {
   id: string;
@@ -30,7 +41,12 @@ interface GradeReport {
   gradedAt: string;
   /** Attempts penalty (0.1 per attempt beyond 3 per exercise, all lessons). */
   penalty?: number;
-  /** score - penalty, floored at 0. */
+  /** Skip penalty (0.2 per skipped exercise). */
+  skipPenalty?: number;
+  skipped?: string[];
+  /** penalty + skipPenalty. */
+  totalPenalty?: number;
+  /** score - totalPenalty, floored at 0. */
   finalScore?: number;
   attempts?: Record<string, number>;
 }
@@ -45,12 +61,16 @@ export function CalculatorGrader() {
   const [gradeToken, setGradeToken] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [calcAttempts, setCalcAttempts] = useState(0);
+  const [projectSkipped, setProjectSkipped] = useState(false);
+  const [showSkipConfirm, setShowSkipConfirm] = useState(false);
+  const [skipping, setSkipping] = useState(false);
 
   const syncAuth = () => {
     const auth = getAuthState();
     setUser(auth.user);
     setSessionToken(auth.sessionToken);
     setCalcAttempts(auth.user ? getAttemptCount(auth.user.sub, 'calculator-js') : 0);
+    setProjectSkipped(auth.user ? isSkipped(auth.user.sub, 'calculator-js') : false);
   };
 
   useEffect(() => {
@@ -69,6 +89,7 @@ export function CalculatorGrader() {
       // summed) from the final score. The server applies the penalty.
       setCalcAttempts(recordAttempt(user.sub, 'calculator-js'));
       const attempts = getAllAttempts(user.sub);
+      const skipped = getSkippedLessonIds(user.sub);
 
       const files = tutorialStore.takeSnapshot().files;
       const html = files['/index.html'] ?? files['index.html'] ?? '';
@@ -81,7 +102,7 @@ export function CalculatorGrader() {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${sessionToken}`,
         },
-        body: JSON.stringify({ html, css, js, attempts }),
+        body: JSON.stringify({ html, css, js, attempts, skipped }),
       });
 
       const data = await res.json();
@@ -100,6 +121,46 @@ export function CalculatorGrader() {
     }
   };
 
+  // Skip the final project: −PROJECT_SKIP_PENALTY (2) marks, cannot be
+  // undone. Records the skip, closes grading, and fetches a signed grade
+  // token (raw score 0) so the PDF report unlocks with the full penalty
+  // breakdown. Attempts/lesson-skip penalties already accrued still apply.
+  const handleSkipProject = async () => {
+    if (!user || !sessionToken || skipping) return;
+    setSkipping(true);
+    setError('');
+    try {
+      recordSkip(user.sub, 'calculator-js');
+      setProjectSkipped(true);
+      setShowSkipConfirm(false);
+      markLessonCompleted('calculator-js');
+
+      const attempts = getAllAttempts(user.sub);
+      const skipped = getSkippedLessonIds(user.sub);
+      const files = tutorialStore.takeSnapshot().files;
+      const html = files['/index.html'] ?? files['index.html'] ?? '';
+      const css = files['/style.css'] ?? files['style.css'] ?? '';
+      const js = files['/main.js'] ?? files['main.js'] ?? files['/script.js'] ?? files['script.js'] ?? '';
+
+      const res = await fetch('/api/grade-calculator', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({ html, css, js, attempts, skipped }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not record project skip');
+      setReport(data.report);
+      setGradeToken(data.gradeToken);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not skip project');
+    } finally {
+      setSkipping(false);
+    }
+  };
+
   const handleDownloadPdf = async () => {
     if (!user || !sessionToken || !gradeToken) return;
     setGeneratingPdf(true);
@@ -114,6 +175,20 @@ export function CalculatorGrader() {
         .filter(([path]) => /\.(html|css|js)$/i.test(path))
         .map(([path, content]) => ({ path, content: String(content) }));
 
+      // FaceGuard evidence for the PDF: enrollment image (page 1) + snapshots
+      // appendix. Capture a final frame now (client-side camera, if active).
+      const finalSnap = captureFaceSnapshot();
+      if (finalSnap) {
+        addFaceSnapshot(user.sub, {
+          at: new Date().toISOString(),
+          kind: 'final',
+          image: finalSnap,
+        });
+      }
+      const faceImage = getFaceImage(user.sub);
+      const evidenceSnapshots = getFaceSnapshots(user.sub);
+      const cheatEvents = getCheatEvents(user.sub);
+
       const res = await fetch('/api/generate-report', {
         method: 'POST',
         headers: {
@@ -124,6 +199,9 @@ export function CalculatorGrader() {
           gradeToken,
           completedLessons: completedTitles,
           files: sourceFiles,
+          faceImage,
+          evidenceSnapshots,
+          cheatEvents,
         }),
       });
 
@@ -161,7 +239,11 @@ export function CalculatorGrader() {
       <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">
         Evaluates your live Calculator app in headless Chromium (out of 5) and generates a non-editable, Google-watermarked PDF project report.
         Each exercise allows {FREE_ATTEMPTS} free attempts — every extra attempt (in any lesson)
-        deducts 0.1 marks from your final score.
+        deducts 0.1 marks from your final score. Skipping a lesson exercise deducts{' '}
+        {SKIP_PENALTY.toFixed(1)} marks each; skipping this final project deducts{' '}
+        {PROJECT_SKIP_PENALTY.toFixed(1)} marks. Penalties are always deducted from your final
+        score (floored at 0), even if you complete the project with full marks. The PDF report
+        unlocks only when you score {5}⁄5 or skip the project.
       </p>
 
       {submitted && (
@@ -185,17 +267,47 @@ export function CalculatorGrader() {
         </div>
       ) : (
         <div className="space-y-4">
+          {projectSkipped && (
+            <div className="rounded-lg border border-amber-400/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 p-3 text-xs font-semibold">
+              ⏭ Project skipped (−{PROJECT_SKIP_PENALTY.toFixed(1)} marks). Grading is closed;
+              download your PDF report below to submit. This cannot be undone.
+            </div>
+          )}
+
+          <div className="rounded-lg border border-blue-400/60 bg-blue-500/10 text-blue-900 dark:text-blue-100 p-3 text-xs">
+            <p className="font-bold m-0 mb-1">🎲 Your personal calculator setup</p>
+            <p className="m-0 mb-1 text-blue-800 dark:text-blue-200">
+              The calculator is the same for everyone, but your grading is not: Playwright will type{' '}
+              <strong>private numbers generated from your account</strong> (different for every student), so build a
+              general calculator — hard-coded button sequences will fail.
+            </p>
+            <ul className="m-0 pl-4 space-y-0.5 font-semibold">
+              <li>Your page must show your personal calculator code in a heading: <strong>{getCalculatorCode(user.sub)}</strong></li>
+            </ul>
+          </div>
+
           <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={handleGrade}
-              disabled={grading}
+              disabled={grading || projectSkipped}
               className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 cursor-pointer"
             >
               {grading ? 'Running Playwright Tests...' : 'Grade Calculator with Playwright (Out of 5)'}
             </button>
 
-            {report && gradeToken && (
+            {!projectSkipped && !(report && report.score === report.maxScore) && (
+              <button
+                type="button"
+                onClick={() => setShowSkipConfirm((v) => !v)}
+                disabled={grading || skipping}
+                className="px-4 py-2 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 border border-amber-400/60 hover:bg-amber-500/10 disabled:opacity-50 cursor-pointer"
+              >
+                Skip this project (−{PROJECT_SKIP_PENALTY.toFixed(1)})
+              </button>
+            )}
+
+            {report && gradeToken && (report.score === report.maxScore || projectSkipped) && (
               <button
                 type="button"
                 onClick={handleDownloadPdf}
@@ -223,6 +335,54 @@ export function CalculatorGrader() {
             </div>
           )}
 
+          {showSkipConfirm && !projectSkipped && (
+            <div className="rounded-lg border-2 border-amber-500/70 bg-amber-500/10 p-4 text-xs text-amber-900 dark:text-amber-100">
+              <div className="font-bold text-sm mb-1">Skip the final project?</div>
+              <p className="mb-3">
+                This deducts <strong>{PROJECT_SKIP_PENALTY.toFixed(1)} marks</strong> from your final
+                score and <strong>cannot be undone</strong>. Grading closes, your raw project score
+                becomes 0, and any attempts/lesson-skip penalties already accrued still apply
+                (final score floors at 0). You will then be able to download your PDF report to submit.
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleSkipProject()}
+                  disabled={skipping}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-50 cursor-pointer"
+                >
+                  {skipping ? 'Skipping…' : `Yes, skip project (−${PROJECT_SKIP_PENALTY.toFixed(1)})`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowSkipConfirm(false)}
+                  disabled={skipping}
+                  className="px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 disabled:opacity-50 cursor-pointer"
+                >
+                  Cancel — keep working
+                </button>
+              </div>
+            </div>
+          )}
+
+          {report && gradeToken && report.score !== report.maxScore && !projectSkipped && (
+            <div className="rounded-lg border border-blue-400/50 bg-blue-500/10 text-blue-800 dark:text-blue-200 p-3 text-xs font-semibold">
+              🔒 PDF report locked: it unlocks when you score {report.maxScore}/{report.maxScore}.
+              Fix the criteria below and re-grade (each re-grade counts as an attempt), or skip the
+              project (−{PROJECT_SKIP_PENALTY.toFixed(1)} marks) to submit as-is.
+            </div>
+          )}
+
+          {report && (report.skipPenalty ?? 0) > 0 && (
+            <div className="rounded-lg border border-amber-400/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 p-3 text-xs font-semibold">
+              ⏭ Skipped penalty: {(report.skipPenalty ?? 0).toFixed(1)} marks deducted
+              ({(report.skipped ?? []).filter((id) => id !== 'calculator-js').length} lesson skip(s) × {SKIP_PENALTY.toFixed(1)}
+              {(report.skipped ?? []).includes('calculator-js') && ` + project skip −${PROJECT_SKIP_PENALTY.toFixed(1)}`}
+              : {(report.skipped ?? []).join(', ')}).
+              Final score: {(report.finalScore ?? report.score).toFixed(1)} / {report.maxScore}.
+            </div>
+          )}
+
           {error && (
             <div className="text-xs text-red-600 dark:text-red-400 bg-red-500/10 p-2.5 rounded-lg">
               {error}
@@ -237,10 +397,16 @@ export function CalculatorGrader() {
                   <div className="text-2xl font-extrabold text-slate-900 dark:text-white">
                     {report.score} / {report.maxScore}
                   </div>
-                  {(report.penalty ?? 0) > 0 && (
+                  {(report.totalPenalty ?? report.penalty ?? 0) > 0 && (
                     <div className="text-xs text-amber-600 dark:text-amber-400 font-semibold mt-0.5">
-                      Attempts penalty: −{(report.penalty ?? 0).toFixed(1)} → Final:{' '}
-                      {(report.finalScore ?? report.score).toFixed(1)} / {report.maxScore}
+                      Penalty: −{(report.totalPenalty ?? report.penalty ?? 0).toFixed(1)}
+                      {(report.penalty ?? 0) > 0 && ` (attempts −${(report.penalty ?? 0).toFixed(1)}`}
+                      {(report.penalty ?? 0) > 0 && (report.skipPenalty ?? 0) > 0 && ', '}
+                      {(report.skipPenalty ?? 0) > 0 && `skipped −${(report.skipPenalty ?? 0).toFixed(1)}`}
+                      {(report.penalty ?? 0) > 0 && (report.skipPenalty ?? 0) > 0 && ')'}
+                      {(report.penalty ?? 0) > 0 && !(report.skipPenalty ?? 0) && ')'}
+                      {(report.skipPenalty ?? 0) > 0 && !(report.penalty ?? 0) && ` (skipped −${(report.skipPenalty ?? 0).toFixed(1)})`}
+                      {' '}→ Final: {(report.finalScore ?? report.score).toFixed(1)} / {report.maxScore}
                     </div>
                   )}
                 </div>

@@ -1,0 +1,109 @@
+---
+type: lesson
+title: Classes & Objects with class
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Classes & Objects with class
+
+## Start here: the big picture (beginners)
+
+In the Objects lesson you built one object by hand, writing every property yourself. That works for a single student — but what if you need fifty students, each with a name and roll number? Writing the same object fifty times is slow and error-prone.
+
+A **class** is a reusable blueprint (a mould) for making objects. You describe the shape once — which properties every student has and which actions they can do — and then stamp out as many objects as you need with the `new` keyword. Each stamped object is called an **instance** of the class.
+
+Think of a class like a cookie cutter: the cutter is defined once, and every cookie it makes has the same shape but can have different decorations (its own values).
+
+### Words to know first
+
+- **Class**: a blueprint defined with the `class` keyword that describes the properties and methods its objects will have.
+- **Instance**: one real object made from a class, created with `new`. Every instance has its own property values.
+- **Constructor**: a special method named `constructor` that runs automatically when you create an instance with `new`. It sets up the instance's properties.
+- **`this`**: inside the constructor and methods, `this` means "this instance", so `this.name = name` stores the value on the new object.
+- **Method**: a function defined inside the class body. Instances call it with dot notation, like `student.getDetails()`.
+- **Parameter**: an input value a function or constructor receives, written in parentheses — for example `constructor(name, rollNo)` receives two parameters.
+
+### A tiny worked example
+
+```js
+class Student {
+  constructor(name, rollNo) {
+    this.name = name;
+    this.rollNo = rollNo;
+  }
+
+  getDetails() {
+    return `${this.name} (${this.rollNo})`;
+  }
+}
+
+const s1 = new Student('Asha', '21CS101');
+const s2 = new Student('Ravi', '21CS102');
+
+console.log(s1.getDetails());  // prints: Asha (21CS101)
+console.log(s2.getDetails());  // prints: Ravi (21CS102)
+console.log(s1.name);          // prints: Asha
+```
+
+Line by line:
+
+1. `class Student { ... }` defines the blueprint. Nothing is created yet.
+2. `constructor(name, rollNo)` runs once per new instance. `this.name = name` copies the parameter into the instance's own `name` property.
+3. `getDetails()` is a method every instance shares. Inside it, `this.name` reads that instance's name.
+4. `new Student('Asha', '21CS101')` creates an instance: `new` runs the constructor with those arguments and hands back the finished object.
+5. `s1` and `s2` come from the same blueprint but hold different values — that is the whole point of a class.
+
+### Adding a simple check with a method
+
+Methods can also make decisions, just like functions:
+
+```js
+class Student {
+  constructor(name, rollNo) {
+    this.name = name;
+    this.rollNo = rollNo;
+  }
+
+  isPassing(marks) {
+    return marks >= 40;
+  }
+}
+
+const s = new Student('Asha', '21CS101');
+console.log(s.isPassing(75));  // prints: true
+console.log(s.isPassing(30));  // prints: false
+```
+
+`isPassing(marks)` receives one parameter, compares it with `40`, and returns `true` or `false`. Calling `s.isPassing(75)` runs the method with `marks` set to `75`.
+
+### How to run and check your work
+
+- Your code lives in the `main.js` file in the editor on the right. Add `console.log(...)` lines to see values while you work — output appears in the terminal/console area.
+- When you think the exercise is done, scroll to the **Coding Exercise** below and click **Run & Evaluate**. It creates `Student` instances with `new`, checks their properties, and calls their methods.
+- You get **3 free attempts** per exercise. After that, each extra evaluation deducts 0.1 marks from your final project score — so read the feedback carefully before re-running. You may also **skip** an exercise (−0.2 marks) if you are stuck.
+
+### Common beginner mistakes
+
+- Forgetting `new`: writing `Student('Asha', '21CS101')` without `new` does not create an instance (and can throw an error). Always use `new` with a class.
+- Forgetting `this.` in the constructor: `name = name` creates a local variable that vanishes; you need `this.name = name` to store the value on the instance.
+- Expecting instances to share values: each instance has its **own** properties. Changing `s1.name` never changes `s2.name`.
+- Calling a method without parentheses: `s.getDetails` gives you the function itself; `s.getDetails()` actually runs it.
+- Misspelling the constructor: it must be exactly `constructor` (all lowercase). A typo like `constructer` is just an ordinary method that never runs automatically.
+
+### Quick recap
+
+- You can now define a class with the `class` keyword.
+- You know the `constructor` runs on `new` and uses `this` to store per-instance properties.
+- You can add methods that read `this` properties and return values.
+- You understand that many instances can share one blueprint while holding different values.
+
+## Coding Exercise
+
+In `main.js`, complete the `Student` class:
+
+- `constructor(name, rollNo)`: store both parameters as `this.name` and `this.rollNo`.
+- `getDetails()`: return the string in the format `Name (RollNo)` — for example `Asha (21CS101)`.
+- `isPassing(marks)`: return `true` when `marks` is 40 or above, otherwise `false`.
+
+<ExerciseGate client:load lessonId="classes" />

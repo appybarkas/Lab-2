@@ -4,7 +4,8 @@ function delay(ms) {
   // TODO
 }
 
-// TODO: Implement fetchStatus() returning Promise.resolve('ok').
+// TODO: Implement fetchStatus() returning Promise.resolve('<your-code-word>').
+//       (your code word is in the blue box above the Exercise Gate)
 function fetchStatus() {
   // TODO
 }

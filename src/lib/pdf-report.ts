@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import PDFDocument from 'pdfkit';
 import { chromium } from 'playwright';
 import { computeVerificationHash, type AuthUser, type SignedGradePayload } from './server-crypto';
+import { LAB_REPORT_TITLE } from './lab-config';
 
 function escapeHtml(str: string): string {
   return str
@@ -12,10 +13,44 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
+
+/** Display-format an ISO timestamp in Indian Standard Time (stored values stay ISO/UTC; only rendering changes). */
+function fmtIST(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return (
+    d.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }) + ' IST'
+  );
+}
+
 export interface ReportSourceFile {
   path: string;
   content: string;
 }
+
+export interface ReportEvidenceSnapshot {
+  at: string;
+  kind: string;
+  reason?: string;
+  image: string | null;
+}
+
+export interface ReportCheatEvent {
+  at: string;
+  type: string;
+  detail: string;
+}
+
+const JPEG_DATA_URL_RE = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 
 /** Hard-wrap long lines so code fits the fixed-width PDF page. */
 function wrapCodeLines(content: string, maxChars = 95): string[] {
@@ -36,19 +71,41 @@ export async function generateNonEditableReportPdf(params: {
   completedLessons: string[];
   /** Submitted source snapshot printed as a PDF appendix (structure + code). */
   files?: ReportSourceFile[];
+  /** FaceGuard enrollment snapshot (JPEG data URL), printed on page 1. */
+  faceImage?: string | null;
+  /** FaceGuard evidence snapshots (enroll/violation/final/override), appendix. */
+  evidenceSnapshots?: ReportEvidenceSnapshot[];
+  /** Integrity ("possible cheat") events, printed in red at the very end. */
+  cheatEvents?: ReportCheatEvent[];
 }): Promise<Buffer> {
-  const { user, grade, completedLessons, files = [] } = params;
+  const { user, grade, completedLessons, files = [], evidenceSnapshots = [], cheatEvents = [] } = params;
   const issuedAt = new Date().toISOString();
   const penalty = grade.penalty ?? 0;
+  const skipPenalty = grade.skipPenalty ?? 0;
+  const skipped = grade.skipped ?? [];
+  const totalPenalty = grade.totalPenalty ?? penalty + skipPenalty;
   const finalScore = grade.finalScore ?? grade.score;
   const attempts = grade.attempts ?? {};
+  const faceImage =
+    params.faceImage && JPEG_DATA_URL_RE.test(params.faceImage) && params.faceImage.length <= 400_000
+      ? params.faceImage
+      : null;
+  const violationCount = evidenceSnapshots.filter((s) => s.kind === 'violation').length;
+  const overrideUsed = evidenceSnapshots.some((s) => s.kind === 'override');
+  const faceImageHash = faceImage
+    ? crypto.createHash('sha256').update(faceImage).digest('hex').slice(0, 16)
+    : '';
   const verificationHash = computeVerificationHash({
     sub: user.sub,
     email: user.email,
     rollNo: user.rollNo || '',
     score: grade.score,
     penalty,
+    skipPenalty,
+    skippedCount: skipped.length,
     finalScore,
+    faceImageHash,
+    violationCount,
     gradedAt: grade.gradedAt,
     issuedAt,
   });
@@ -149,7 +206,7 @@ export async function generateNonEditableReportPdf(params: {
             TutorialKit JavaScript &amp; Web Development Lab
           </div>
           <h1 style="margin: 0; font-size: 26px; font-weight: 800; color: #0f172a;">
-            Calculator App Project Report
+            ${escapeHtml(LAB_REPORT_TITLE)}
           </h1>
           <p style="margin: 6px 0 0; font-size: 13px; color: #475569;">
             Verified Automated Evaluation via Playwright &amp; Google Authentication
@@ -164,7 +221,7 @@ export async function generateNonEditableReportPdf(params: {
           };">
             ${finalScore} / ${grade.maxScore}
           </div>
-          <div style="font-size: 10px; color: #cbd5e1; margin-top: 2px;">Playwright Verified${penalty > 0 ? ` · Raw ${grade.score} − ${penalty.toFixed(1)} penalty` : ''}</div>
+          <div style="font-size: 10px; color: #cbd5e1; margin-top: 2px;">Playwright Verified${totalPenalty > 0 ? ` · Raw ${grade.score} − ${totalPenalty.toFixed(1)} penalty` : ''}</div>
         </div>
       </div>
 
@@ -185,13 +242,23 @@ export async function generateNonEditableReportPdf(params: {
           <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Roll Number</div>
           <div style="font-size: 15px; font-weight: 700; color: #0f172a; margin-top: 2px;">${escapeHtml(user.rollNo || '-')}</div>
         </div>
+        ${faceImage ? `<div>
+          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Face ID (Enrollment Snapshot)</div>
+          <div style="position: relative; width: 120px; height: 90px; margin-top: 4px;">
+            <img src="${faceImage}" style="width: 120px; height: 90px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e8f0; display: block;" />
+            <div style="position: absolute; left: 0; right: 0; bottom: 0; background: #ffffff; color: #0f172a; text-align: center; padding: 2px 1px; border-radius: 0 0 8px 8px; border-top: 1px solid #e2e8f0;">
+              <div style="font-size: 7px; font-weight: 700; line-height: 1.15;">${escapeHtml(user.name)}</div>
+              <div style="font-size: 6px; line-height: 1.15;">Final: ${finalScore}/${grade.maxScore} · ${verificationHash}</div>
+            </div>
+          </div>
+        </div>` : ''}
         <div>
-          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Graded Timestamp (UTC)</div>
-          <div style="font-size: 12px; font-family: monospace; color: #334155; margin-top: 2px;">${escapeHtml(grade.gradedAt)}</div>
+          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Graded Timestamp (IST)</div>
+          <div style="font-size: 12px; font-family: monospace; color: #334155; margin-top: 2px;">${escapeHtml(fmtIST(grade.gradedAt))}</div>
         </div>
         <div>
-          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Report Issued (UTC)</div>
-          <div style="font-size: 12px; font-family: monospace; color: #334155; margin-top: 2px;">${escapeHtml(issuedAt)}</div>
+          <div style="font-size: 11px; color: #64748b; text-transform: uppercase; font-weight: 700;">Report Issued (IST)</div>
+          <div style="font-size: 12px; font-family: monospace; color: #334155; margin-top: 2px;">${escapeHtml(fmtIST(issuedAt))}</div>
         </div>
       </div>
 
@@ -209,10 +276,10 @@ export async function generateNonEditableReportPdf(params: {
             </tr>`;
           })
           .join('');
-        if (!rows) return '';
+        if (!rows && skipPenalty === 0) return '';
         return `
       <h2 style="font-size: 15px; font-weight: 700; color: #0f172a; margin: 0 0 10px;">
-        Attempts & Penalty Breakdown (3 free attempts per exercise, −0.1 per extra attempt)
+        Attempts & Penalty Breakdown (3 free attempts per exercise, −0.1 per extra attempt; lesson skip −0.2 each; project skip −2.0)
       </h2>
       <table style="width: 100%; border-collapse: collapse; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden; margin-bottom: 10px;">
         <thead>
@@ -228,7 +295,10 @@ export async function generateNonEditableReportPdf(params: {
       <div style="font-size: 12px; color: #334155; margin-bottom: 24px;">
         Project score: <strong>${grade.score} / ${grade.maxScore}</strong> &nbsp;·&nbsp;
         Attempts penalty: <strong style="color: ${penalty > 0 ? '#b45309' : '#166534'};">−${penalty.toFixed(1)}</strong> &nbsp;·&nbsp;
+        Skip penalty: <strong style="color: ${skipPenalty > 0 ? '#b45309' : '#166534'};">−${skipPenalty.toFixed(1)}</strong> &nbsp;·&nbsp;
         <strong>Final score: ${finalScore} / ${grade.maxScore}</strong>
+        ${skipped.length > 0 ? `<div style="margin-top: 6px; color: #92400e;">Skipped: ${skipped.filter((id) => id !== 'calculator-js').length > 0 ? `lesson exercises (${skipped.filter((id) => id !== 'calculator-js').length} × −0.2): ${skipped.filter((id) => id !== 'calculator-js').map((id) => `<span style="font-family: monospace;">${escapeHtml(id)}</span>`).join(', ')}` : ''}${skipped.includes('calculator-js') ? `${skipped.filter((id) => id !== 'calculator-js').length > 0 ? ' · ' : ''}final project skipped (−2.0)` : ''}</div>` : ''}
+        ${violationCount > 0 || overrideUsed ? `<div style="margin-top: 6px; color: #475569;">FaceGuard: ${violationCount} violation incident(s) logged${overrideUsed ? ' · Instructor override used' : ''} — see evidence appendix.</div>` : ''}
       </div>`;
       })()}
 
@@ -266,7 +336,7 @@ export async function generateNonEditableReportPdf(params: {
           </div>
         </div>
         <div style="text-align: right; font-size: 11px; color: #64748b;">
-          Issued: ${escapeHtml(issuedAt)}
+          Issued: ${escapeHtml(fmtIST(issuedAt))}
         </div>
       </div>
     </div>
@@ -337,6 +407,128 @@ export async function generateNonEditableReportPdf(params: {
     }
   }
 
+  // ---- Appendix pages: FaceGuard evidence snapshots ----
+  const evidencePagesHtml: string[] = [];
+  const snapsWithImages = evidenceSnapshots.filter(
+    (s) => s.image && JPEG_DATA_URL_RE.test(s.image) && s.image.length <= 400_000
+  );
+  if (evidenceSnapshots.length > 0) {
+    const evidenceShell = (title: string, body: string) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 794px; height: 1123px; font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, sans-serif; background: #ffffff; color: #0f172a; }
+  .page { position: relative; width: 794px; height: 1123px; padding: 44px 48px; overflow: hidden; }
+  .watermark-layer { position: absolute; inset: 0; z-index: 50; pointer-events: none; background-image: url("data:image/svg+xml,${watermarkSvg}"); background-repeat: repeat; }
+  .content { position: relative; z-index: 10; }
+</style></head><body><div class="page"><div class="watermark-layer"></div><div class="content">
+  <div style="border-bottom: 3px solid #1e293b; padding-bottom: 14px; margin-bottom: 18px;">
+    <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #2563eb; font-weight: 700;">Appendix — FaceGuard Evidence (client-captured)</div>
+    <h1 style="margin: 4px 0 0; font-size: 20px; font-weight: 800;">${escapeHtml(title)}</h1>
+    <div style="font-size: 12px; color: #475569; margin-top: 4px;">${escapeHtml(user.name)} · Roll No: ${escapeHtml(user.rollNo || '-')} · ${escapeHtml(user.email)}</div>
+  </div>
+  ${body}
+</div></div></body></html>`;
+
+    const PER_PAGE = 2;
+    if (snapsWithImages.length === 0) {
+      evidencePagesHtml.push(
+        evidenceShell(
+          'FaceGuard Summary',
+          `<p style="font-size: 13px; color: #334155;">Violation incidents logged: <strong>${violationCount}</strong></p>
+           <p style="font-size: 13px; color: #334155;">Instructor override used: <strong>${overrideUsed ? 'Yes' : 'No'}</strong></p>
+           <p style="font-size: 12px; color: #64748b;">No snapshot images were captured (camera unavailable or override without camera). Counts are client-recorded.</p>`
+        )
+      );
+    }
+    for (let start = 0; start < snapsWithImages.length; start += PER_PAGE) {
+      const chunk = snapsWithImages.slice(start, start + PER_PAGE);
+      const pageNo = Math.floor(start / PER_PAGE) + 1;
+      const pageCount = Math.ceil(snapsWithImages.length / PER_PAGE);
+      const cards = chunk
+        .map(
+          (s) => `<div style="border:1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-bottom: 18px;">
+            <img src="${s.image}" style="width: 100%; height: 300px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e8f0;" />
+            <div style="font-size: 12px; color: #334155; margin-top: 10px;">
+              <strong>${escapeHtml(s.kind.toUpperCase())}</strong> · ${escapeHtml(fmtIST(s.at))}${s.reason ? `<br />${escapeHtml(s.reason)}` : ''}
+            </div>
+          </div>`
+        )
+        .join('');
+      const summary =
+        start === 0
+          ? `<div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 16px; margin-bottom:16px; font-size:12px; color:#334155;">
+               Violation incidents logged: <strong>${violationCount}</strong> · Instructor override used: <strong>${overrideUsed ? 'Yes' : 'No'}</strong> · Snapshots attached: <strong>${snapsWithImages.length}</strong>
+             </div>`
+          : '';
+      evidencePagesHtml.push(
+        evidenceShell(`Snapshot Evidence (page ${pageNo}/${pageCount})`, summary + cards)
+      );
+    }
+  }
+
+  // ---- Final section: integrity ("possible cheat") events, in red ----
+  // Always rendered (even when empty) as the last pages of the report.
+  const integrityPagesHtml: string[] = [];
+  {
+    const integrityShell = (title: string, body: string) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8" /><style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; width: 794px; height: 1123px; font-family: 'Inter', -apple-system, 'Segoe UI', Roboto, sans-serif; background: #ffffff; color: #0f172a; }
+  .page { position: relative; width: 794px; height: 1123px; padding: 44px 48px; overflow: hidden; }
+  .watermark-layer { position: absolute; inset: 0; z-index: 50; pointer-events: none; background-image: url("data:image/svg+xml,${watermarkSvg}"); background-repeat: repeat; }
+  .content { position: relative; z-index: 10; }
+</style></head><body><div class="page"><div class="watermark-layer"></div><div class="content">
+  <div style="border-bottom: 3px solid #b91c1c; padding-bottom: 14px; margin-bottom: 18px;">
+    <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #b91c1c; font-weight: 700;">Integrity Events — Possible Cheating Indicators (instructor review)</div>
+    <h1 style="margin: 4px 0 0; font-size: 20px; font-weight: 800; color: #b91c1c;">${escapeHtml(title)}</h1>
+    <div style="font-size: 12px; color: #475569; margin-top: 4px;">${escapeHtml(user.name)} · Roll No: ${escapeHtml(user.rollNo || '-')} · ${escapeHtml(user.email)}</div>
+  </div>
+  ${body}
+</div></div></body></html>`;
+
+    // Only genuinely suspicious events reach this section (enforced
+    // client- and server-side): different person, phone, camera change. Routine re-verifications are not logged.
+    const LABELS: Record<string, string> = {
+      'face-mismatch': 'Face mismatch (different person)',
+      'phone-detected': 'Cell phone detected',
+      'camera-change': 'Camera changed',
+    };
+    const summaryLine = `<div style="background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:12px 16px; margin-bottom:16px; font-size:12px; color:#991b1b;">
+      <strong>${cheatEvents.length}</strong> suspicious event(s) recorded · Events are client-recorded indicators for instructor review — not automatic deductions.
+    </div>`;
+    if (cheatEvents.length === 0) {
+      integrityPagesHtml.push(
+        integrityShell(
+          'Integrity Events',
+          summaryLine + `<p style="font-size: 13px; color: #334155;">No suspicious events recorded during this lab session.</p>`
+        )
+      );
+    } else {
+      const PER_PAGE = 40;
+      const pageCount = Math.ceil(cheatEvents.length / PER_PAGE);
+      for (let start = 0; start < cheatEvents.length; start += PER_PAGE) {
+        const pageNo = Math.floor(start / PER_PAGE) + 1;
+        const rows = cheatEvents
+          .slice(start, start + PER_PAGE)
+          .map((e) => {
+            const color = '#b91c1c';
+            const label = LABELS[e.type] || e.type;
+            return `<div style="padding:7px 10px; border-bottom:1px solid #e2e8f0; font-size:12px; color:${color};">
+              <strong>${escapeHtml(label)}</strong> · ${escapeHtml(fmtIST(e.at))}<br />
+              <span style="color:${color};">${escapeHtml(e.detail)}</span>
+            </div>`;
+          })
+          .join('');
+        integrityPagesHtml.push(
+          integrityShell(
+            `Integrity Events (page ${pageNo}/${pageCount})`,
+            (pageNo === 1 ? summaryLine : '') + rows
+          )
+        );
+      }
+    }
+  }
+
   const browser = await chromium.launch({ headless: true });
   const pngPages: Buffer[] = [];
   try {
@@ -348,6 +540,14 @@ export async function generateNonEditableReportPdf(params: {
     await page.setContent(reportHtml, { waitUntil: 'load' });
     pngPages.push(await page.screenshot({ type: 'png', fullPage: true }));
     for (const html of appendixPagesHtml) {
+      await page.setContent(html, { waitUntil: 'load' });
+      pngPages.push(await page.screenshot({ type: 'png' }));
+    }
+    for (const html of evidencePagesHtml) {
+      await page.setContent(html, { waitUntil: 'load' });
+      pngPages.push(await page.screenshot({ type: 'png' }));
+    }
+    for (const html of integrityPagesHtml) {
       await page.setContent(html, { waitUntil: 'load' });
       pngPages.push(await page.screenshot({ type: 'png' }));
     }
@@ -373,9 +573,9 @@ export async function generateNonEditableReportPdf(params: {
         documentAssembly: false,
       },
       info: {
-        Title: `Calculator Project Report - ${user.email}`,
+        Title: `${LAB_REPORT_TITLE} - ${user.email}`,
         Author: 'TutorialKit JS & Calculator Lab',
-        Subject: `Final Grade ${finalScore}/${grade.maxScore} (raw ${grade.score}, penalty ${penalty.toFixed(1)}) | Roll ${user.rollNo || '-'} | Hash ${verificationHash}`,
+        Subject: `Final Grade ${finalScore}/${grade.maxScore} (raw ${grade.score}, attempts penalty ${penalty.toFixed(1)}, skip penalty ${skipPenalty.toFixed(1)}) | Roll ${user.rollNo || '-'} | Hash ${verificationHash}`,
       },
     });
 

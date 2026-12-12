@@ -43,11 +43,61 @@ export const POST: APIRoute = async ({ request }) => {
       }
     }
 
+    // FaceGuard evidence (client-captured, capped): enrollment face image +
+    // snapshots. Sanitized: JPEG data URLs only, size/count capped so the
+    // request stays tiny (one upload at submission; monitoring is local).
+    const isJpegDataUrl = (v: unknown): v is string =>
+      typeof v === 'string' &&
+      /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v) &&
+      v.length <= 400_000;
+    const faceImage = isJpegDataUrl(body?.faceImage) ? body.faceImage : null;
+    const validKinds = new Set(['enroll', 'violation', 'final', 'override']);
+    const evidenceSnapshots: { at: string; kind: string; reason?: string; image: string | null }[] = [];
+    if (Array.isArray(body?.evidenceSnapshots)) {
+      for (const s of body.evidenceSnapshots.slice(0, 8)) {
+        const rec = s as { at?: unknown; kind?: unknown; reason?: unknown; image?: unknown };
+        const kind = String(rec?.kind || 'violation');
+        evidenceSnapshots.push({
+          at: String(rec?.at || '').slice(0, 40),
+          kind: validKinds.has(kind) ? kind : 'violation',
+          reason: rec?.reason ? String(rec.reason).slice(0, 200) : undefined,
+          image: isJpegDataUrl(rec?.image) ? rec.image : null,
+        });
+      }
+    }
+
+    // Integrity ("possible cheat") events (client-recorded, capped):
+    // sanitized to known types with bounded strings; rendered in red at
+    // the end of the PDF for instructor review.
+    // Only genuinely suspicious types are accepted (different person, phone,
+    // camera change, remote-access indicators). Routine re-verification
+    // results are never logged client-side; anything else from older
+    // clients is filtered out here.
+    const validCheatTypes = new Set([
+      'face-mismatch', 'phone-detected', 'camera-change',
+    ]);
+    const cheatEvents: { at: string; type: string; detail: string }[] = [];
+    if (Array.isArray(body?.cheatEvents)) {
+      for (const ev of body.cheatEvents.slice(0, 300)) {
+        const rec = ev as { at?: unknown; type?: unknown; detail?: unknown };
+        const type = String(rec?.type || '');
+        if (!validCheatTypes.has(type)) continue;
+        cheatEvents.push({
+          at: String(rec?.at || '').slice(0, 40),
+          type,
+          detail: String(rec?.detail || '').slice(0, 240),
+        });
+      }
+    }
+
     const pdfBuffer = await generateNonEditableReportPdf({
       user,
       grade,
       completedLessons,
       files,
+      faceImage,
+      evidenceSnapshots,
+      cheatEvents,
     });
 
     return new Response(new Uint8Array(pdfBuffer), {

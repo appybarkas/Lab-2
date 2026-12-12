@@ -73,7 +73,7 @@ async function safeFetch() {
 In `main.js` (a working `delay(ms)` helper is provided):
 
 1. `waitAndGreet(name)` — make it an **`async`** function that `await`s `delay(10)`, then returns `` `Hello, ${name}!` ``.
-2. `getValue()` — make it **`async`**, `await` `Promise.resolve(42)`, and return the value.
-3. `safeFetch()` — make it **`async`** and use **`try/catch`**: try to `await` `Promise.reject(new Error('Network error'))`, and return `'fallback'` from the `catch` block.
+2. `getValue()` — make it **`async`**, `await` `Promise.resolve(<your-number>)` using **your personal number from the blue box**, and return the value.
+3. `safeFetch()` — make it **`async`** and use **`try/catch`**: try to `await` `Promise.reject(new Error('Network error'))`, and return **your personal fallback word from the blue box** from the `catch` block.
 
 <ExerciseGate client:load lessonId="async-await" />

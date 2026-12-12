@@ -11,6 +11,14 @@ import { consumeIntentionalExit, enterAppFullscreen, isFullscreen } from '../lib
  *  - Ctrl/Cmd+C (copy) and Ctrl/Cmd+V (paste), plus copy/paste/cut events
  *  - PrintScreen key (where the browser/OS delivers it to the page)
  *  - Right-click context menu
+ *  - F12 and F2 keys, Ctrl+Shift+I/J/C (DevTools/inspect), Ctrl+U (view
+ *    source), Ctrl+S (save page)
+ *  - DevTools being opened (viewport-delta + debugger-timing heuristics)
+ *
+ * DevTools detection is warn-only (it can false-positive on odd window
+ * setups): it triggers the same overlay, never an automatic deduction. A
+ * page still cannot close the DevTools pane or block the browser menu —
+ * see AGENTS.md §6 for the honest limits and the kiosk-flag recommendation.
  *
  * Honest limits: a web page cannot stop OS-level screenshots (e.g. Win+Shift+S,
  * phone cameras) or keys the browser never delivers to the page. This is a
@@ -32,25 +40,65 @@ export function AntiCheatGuard() {
     if (!user) return;
 
     const trigger = (message: string) => {
+      // Warn-only in the UI; blocked keys/DevTools/fullscreen exits are NOT
+      // written to the PDF integrity log (only genuinely suspicious events
+      // are — see client-auth CheatEventType). Never a deduction.
       setViolation((prev) => prev ?? message);
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
+      const key = e.key.toLowerCase();
       if (e.key === 'Escape' || e.code === 'Escape') {
         e.preventDefault();
         trigger('The Esc key is disabled during the lab. Press "Continue" to return to full screen.');
       } else if (e.key === 'PrintScreen' || e.code === 'PrintScreen') {
         e.preventDefault();
         trigger('Screenshots (PrintScreen) are not allowed during the lab.');
-      } else if (mod && (e.code === 'KeyC' || e.key.toLowerCase() === 'c')) {
+      } else if (e.key === 'F12' || e.code === 'F12') {
+        e.preventDefault();
+        trigger('Developer tools (F12) are disabled during the lab.');
+      } else if (e.key === 'F2' || e.code === 'F2') {
+        e.preventDefault();
+        trigger('The F2 key is disabled during the lab.');
+      } else if (mod && e.shiftKey && (e.code === 'KeyI' || e.code === 'KeyJ' || e.code === 'KeyC' || key === 'i' || key === 'j' || key === 'c')) {
+        e.preventDefault();
+        trigger('Developer tools are disabled during the lab.');
+      } else if (mod && (e.code === 'KeyU' || key === 'u')) {
+        e.preventDefault();
+        trigger('Viewing the page source (Ctrl+U) is disabled during the lab.');
+      } else if (mod && (e.code === 'KeyS' || key === 's')) {
+        e.preventDefault();
+        trigger('Saving the page (Ctrl+S) is disabled during the lab.');
+      } else if (mod && (e.code === 'KeyC' || key === 'c')) {
         e.preventDefault();
         trigger('Copying (Ctrl+C) is disabled during the lab.');
-      } else if (mod && (e.code === 'KeyV' || e.key.toLowerCase() === 'v')) {
+      } else if (mod && (e.code === 'KeyV' || key === 'v')) {
         e.preventDefault();
         trigger('Pasting (Ctrl+V) is disabled during the lab. Please type your code yourself.');
       }
     };
+
+    // DevTools-open heuristics (warn-only): in fullscreen the outer and
+    // inner window sizes should match; a docked DevTools pane shrinks the
+    // inner viewport. The debugger-timing check catches undocked DevTools
+    // (the `debugger;` statement only pauses when DevTools is open).
+    // Requiring two consecutive suspicious checks avoids one-off jank.
+    let devtoolsStreak = 0;
+    const devtoolsTimer = window.setInterval(() => {
+      const widthDelta = window.outerWidth - window.innerWidth;
+      const heightDelta = window.outerHeight - window.innerHeight;
+      const t0 = performance.now();
+      // eslint-disable-next-line no-debugger
+      debugger;
+      const pauseMs = performance.now() - t0;
+      const suspicious = widthDelta > 180 || heightDelta > 160 || pauseMs > 250;
+      devtoolsStreak = suspicious ? devtoolsStreak + 1 : 0;
+      if (devtoolsStreak >= 2) {
+        devtoolsStreak = 0;
+        trigger('Developer tools appear to be open. They are not allowed during the lab — please close them and press "Continue".');
+      }
+    }, 900);
 
     const onContextMenu = (e: MouseEvent) => {
       e.preventDefault();
@@ -87,6 +135,7 @@ export function AntiCheatGuard() {
     window.addEventListener('cut', onCopyPaste, true);
     document.addEventListener('fullscreenchange', onFullscreenChange);
     return () => {
+      window.clearInterval(devtoolsTimer);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('contextmenu', onContextMenu, true);
       window.removeEventListener('copy', onCopyPaste, true);

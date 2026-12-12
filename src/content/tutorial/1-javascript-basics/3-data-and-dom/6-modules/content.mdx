@@ -1,0 +1,94 @@
+---
+type: lesson
+title: Modules — import & export
+focus: /main.js
+---
+import { ExerciseGate } from '../../../../../components/ExerciseGate';
+
+# Modules: import & export
+
+## Start here: the big picture (beginners)
+
+So far every lesson kept all its JavaScript in one file, `main.js`. That works for small programs, but real projects grow: calculator logic in one file, helper maths in another, data loading in a third. One giant file becomes hard to read, hard to reuse, and easy to break.
+
+A **module** is simply a JavaScript file that shares its code with other files on purpose. One file **exports** the functions it offers; another file **imports** (receives) them and uses them. Think of it like a toolbox: the maths toolbox exports a screwdriver (`add`) and a hammer (`multiply`), and your main program imports exactly the tools it needs instead of carrying every tool itself.
+
+### Words to know first
+
+- **Module**: a JavaScript file (such as `helper.js`) that exports some of its functions or values for other files to use.
+- **Export**: offering a function or value to other files. Writing `export function add(...)` makes `add` available for import.
+- **Named export**: an export with a specific name, like `add`. Importers must use the same name inside curly braces: `import { add } from './helper.js';`
+- **Import**: receiving exported code into your file with the `import` statement.
+- **Path**: where the module file lives, written as a string such as `'./helper.js'`. The `./` means "in the same folder as this file".
+- **`type="module"`**: an attribute on the `<script>` tag in HTML that tells the browser "this file uses modules, so `import`/`export` are allowed". Without it, imports fail.
+
+### A tiny worked example
+
+First, a helper file named `helper.js` that exports two maths functions:
+
+```js
+// helper.js
+export function add(a, b) {
+  return a + b;
+}
+
+export function multiply(a, b) {
+  return a * b;
+}
+```
+
+Then the main file imports and uses them:
+
+```js
+// main.js
+import { add, multiply } from './helper.js';
+
+console.log(add(2, 3));       // prints: 5
+console.log(multiply(4, 5));  // prints: 20
+```
+
+Line by line:
+
+1. In `helper.js`, the word `export` before each function means "other files may import this".
+2. In `main.js`, `import { add, multiply } from './helper.js';` brings both functions into this file. The names inside `{ }` must match the exported names exactly.
+3. After importing, `add` and `multiply` behave like ordinary functions defined in `main.js` — you call them directly.
+4. The HTML page must load `main.js` as a module, otherwise the browser rejects the `import` line:
+
+```html
+<script type="module" src="main.js"></script>
+```
+
+### Named exports vs one default export
+
+You will also see **default exports** in other people's code: a file writes `export default function greet() { ... }` and importers write `import greet from './greet.js';` (no curly braces, any local name). A file can have many named exports but only one default export. This lesson uses named exports — they are explicit about what you receive, which makes mistakes easier to spot.
+
+### How to run and check your work
+
+- This lesson has three files in the editor: `index.html`, `main.js`, and `helper.js`. The preview runs `index.html`; the terminal shows `console.log` output from `main.js`.
+- When you think the exercise is done, scroll to the **Coding Exercise** below and click **Run & Evaluate**. It checks that `helper.js` exports both functions, that `main.js` imports them from `./helper.js`, that `index.html` loads `main.js` with `type="module"`, and that your `getTotal()` returns the correct number.
+- You get **3 free attempts** per exercise. After that, each extra evaluation deducts 0.1 marks from your final project score — so read the feedback carefully before re-running. You may also **skip** an exercise (−0.2 marks) if you are stuck.
+
+### Common beginner mistakes
+
+- Forgetting `type="module"` on the `<script>` tag: the browser then treats `main.js` as a classic script and `import` throws an error. Module files must be loaded with `type="module"`.
+- Wrong path: writing `'helper.js'` instead of `'./helper.js'`. For a file in the same folder, the path must start with `./`.
+- Importing a name that was never exported: `import { divide } from './helper.js'` fails if `helper.js` does not export `divide`. Check the spelling on both sides.
+- Exporting in one file but using the function in another without importing it: exported code is not automatically available everywhere — each file must import what it uses.
+- Putting `import` in the middle of the file: imports must be at the top level of the file (they are hoisted, but keep them at the top for clarity).
+
+### Quick recap
+
+- You can now split code across files using modules.
+- You know `export function name(...)` offers a function to other files.
+- You can receive it with `import { name } from './file.js';` at the top of another file.
+- You know the HTML `<script>` tag needs `type="module"` for imports to work.
+
+## Coding Exercise
+
+Complete the three files:
+
+- In `helper.js`: implement `add(a, b)` to return `a + b`, and `multiply(a, b)` to return `a * b`. Both are already declared with `export` — keep the `export` keyword.
+- In `main.js`: import `add` and `multiply` from `'./helper.js'`, then implement the exported function `getTotal()` so it returns `add(a, b) + multiply(c, d)` using **your four numbers from the blue box** above the Exercise Gate (different for every student).
+- In `index.html`: make sure `main.js` is loaded as a module by adding `type="module"` to its `<script>` tag.
+
+<ExerciseGate client:load lessonId="modules" />

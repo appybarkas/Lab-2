@@ -1,6 +1,7 @@
 import http from 'node:http';
 import { chromium } from 'playwright';
 import type { GradeCriterionResult } from './server-crypto';
+import type { CalculatorGradingData } from './variants';
 
 export interface CalculatorFiles {
   html: string;
@@ -47,7 +48,27 @@ function startTempServer(files: CalculatorFiles): Promise<{ server: http.Server;
   });
 }
 
-export async function gradeCalculatorWithPlaywright(files: CalculatorFiles): Promise<PlaywrightGradeReport> {
+export async function gradeCalculatorWithPlaywright(
+  files: CalculatorFiles,
+  variant?: CalculatorGradingData
+): Promise<PlaywrightGradeReport> {
+  // Per-student grading operands (derived server-side from the verified
+  // session sub — see variants.ts). The calculator is identical for everyone;
+  // only the numbers typed during grading differ. Fallback = original fixed
+  // operands when no variant is supplied (dev/internal calls only).
+  const grading: CalculatorGradingData =
+    variant ??
+    {
+      code: '',
+      digitEntry: '73',
+      add: [12, 8],
+      mul: [9, 6],
+      sub: [15, 4],
+      div: [20, 4],
+      dec: ['1.5', '2.5'],
+      divZeroDividend: 5,
+    };
+  const digitSeq = (value: string | number): string[][] => [...String(value)].map((d) => [d]);
   const { server, url } = await startTempServer(files);
   const browser = await chromium.launch({ headless: true });
   const pageErrors: string[] = [];
@@ -147,7 +168,10 @@ export async function gradeCalculatorWithPlaywright(files: CalculatorFiles): Pro
       return { hasDisplay: Boolean(display), digits, ops, buttonCount: buttons.length };
     });
 
-    const c1Pass = uiCheck.hasDisplay && uiCheck.digits && uiCheck.ops;
+    const hasPersonalCode = !grading.code
+      ? true
+      : await page.evaluate((code) => (document.body?.innerText || '').includes(code), grading.code);
+    const c1Pass = uiCheck.hasDisplay && uiCheck.digits && uiCheck.ops && hasPersonalCode;
     criteria.push({
       id: 'ui-structure',
       name: 'Calculator UI & Controls',
@@ -155,32 +179,36 @@ export async function gradeCalculatorWithPlaywright(files: CalculatorFiles): Pro
       points: c1Pass ? 1 : 0,
       maxPoints: 1,
       details: c1Pass
-        ? `Display and all required buttons detected (${uiCheck.buttonCount} buttons).`
-        : `Missing elements — display: ${uiCheck.hasDisplay}, digits: ${uiCheck.digits}, operators/clear/equals: ${uiCheck.ops}.`,
+        ? `Display and all required buttons detected (${uiCheck.buttonCount} buttons); personal calculator code ${grading.code || '(none)'} shown.`
+        : `Missing elements — display: ${uiCheck.hasDisplay}, digits: ${uiCheck.digits}, operators/clear/equals: ${uiCheck.ops}, personal code ${grading.code} shown: ${hasPersonalCode}.`,
     });
 
-    // Criterion 2: Digit Entry & Display Update
+    // Criterion 2: Digit Entry & Display Update (student-specific digits)
     await clearCalc();
-    const c2Clicked = await clickSequence([['7'], ['3']]);
+    const c2Clicked = await clickSequence(digitSeq(grading.digitEntry));
     const c2Display = await getDisplayValue();
-    const c2Pass = c2Clicked && c2Display === '73';
+    const c2Pass = c2Clicked && c2Display === grading.digitEntry;
     criteria.push({
       id: 'digit-input',
       name: 'Digit Entry & Display Update',
       passed: c2Pass,
       points: c2Pass ? 1 : 0,
       maxPoints: 1,
-      details: c2Pass ? 'Entering 7 then 3 displayed "73".' : `Expected "73", got "${c2Display}".`,
+      details: c2Pass
+        ? `Entering your private digits displayed "${grading.digitEntry}".`
+        : `Expected "${grading.digitEntry}", got "${c2Display}".`,
     });
 
-    // Criterion 3: Addition & Multiplication
+    // Criterion 3: Addition & Multiplication (student-specific operands)
+    const [addA, addB] = grading.add;
+    const [mulA, mulB] = grading.mul;
     await clearCalc();
-    const addOk = await clickSequence([['1'], ['2'], ['+'], ['8'], ['=']]);
+    const addOk = await clickSequence([...digitSeq(addA), ['+'], ...digitSeq(addB), ['=']]);
     const addVal = await getDisplayValue();
     await clearCalc();
-    const mulOk = await clickSequence([['9'], ['*', '×', 'x'], ['6'], ['=']]);
+    const mulOk = await clickSequence([...digitSeq(mulA), ['*', '×', 'x'], ...digitSeq(mulB), ['=']]);
     const mulVal = await getDisplayValue();
-    const c3Pass = addOk && mulOk && addVal === '20' && mulVal === '54';
+    const c3Pass = addOk && mulOk && addVal === String(addA + addB) && mulVal === String(mulA * mulB);
     criteria.push({
       id: 'add-mul',
       name: 'Addition & Multiplication',
@@ -188,21 +216,23 @@ export async function gradeCalculatorWithPlaywright(files: CalculatorFiles): Pro
       points: c3Pass ? 1 : 0,
       maxPoints: 1,
       details: c3Pass
-        ? '12 + 8 = 20 and 9 * 6 = 54 passed.'
-        : `12+8="${addVal}" (expected 20), 9*6="${mulVal}" (expected 54).`,
+        ? `${addA} + ${addB} = ${addA + addB} and ${mulA} * ${mulB} = ${mulA * mulB} passed.`
+        : `${addA}+${addB}="${addVal}" (expected ${addA + addB}), ${mulA}*${mulB}="${mulVal}" (expected ${mulA * mulB}).`,
     });
 
-    // Criterion 4: Subtraction, Division & Clear
+    // Criterion 4: Subtraction, Division & Clear (student-specific operands)
+    const [subA, subB] = grading.sub;
+    const [divA, divB] = grading.div;
     await clearCalc();
-    const subOk = await clickSequence([['1'], ['5'], ['-', '−'], ['4'], ['=']]);
+    const subOk = await clickSequence([...digitSeq(subA), ['-', '−'], ...digitSeq(subB), ['=']]);
     const subVal = await getDisplayValue();
     await clearCalc();
-    const divOk = await clickSequence([['2'], ['0'], ['/', '÷'], ['4'], ['=']]);
+    const divOk = await clickSequence([...digitSeq(divA), ['/', '÷'], ...digitSeq(divB), ['=']]);
     const divVal = await getDisplayValue();
     await clearCalc();
     const clearedVal = await getDisplayValue();
     const clearWorks = clearedVal === '0' || clearedVal === '';
-    const c4Pass = subOk && divOk && subVal === '11' && divVal === '5' && clearWorks;
+    const c4Pass = subOk && divOk && subVal === String(subA - subB) && divVal === String(divA / divB) && clearWorks;
     criteria.push({
       id: 'sub-div-clear',
       name: 'Subtraction, Division & Clear',
@@ -210,18 +240,20 @@ export async function gradeCalculatorWithPlaywright(files: CalculatorFiles): Pro
       points: c4Pass ? 1 : 0,
       maxPoints: 1,
       details: c4Pass
-        ? '15 - 4 = 11, 20 / 4 = 5, and Clear reset passed.'
-        : `15-4="${subVal}", 20/4="${divVal}", after Clear="${clearedVal}".`,
+        ? `${subA} - ${subB} = ${subA - subB}, ${divA} / ${divB} = ${divA / divB}, and Clear reset passed.`
+        : `${subA}-${subB}="${subVal}", ${divA}/${divB}="${divVal}", after Clear="${clearedVal}".`,
     });
 
-    // Criterion 5: Decimals & Division by Zero Safety
+    // Criterion 5: Decimals & Division by Zero Safety (student-specific operands)
+    const [decA, decB] = grading.dec;
+    const decExpected = String(parseFloat(decA) + parseFloat(decB));
     await clearCalc();
-    const decOk = await clickSequence([['1'], ['.'], ['5'], ['+'], ['2'], ['.'], ['5'], ['=']]);
+    const decOk = await clickSequence([...digitSeq(decA), ['+'], ...digitSeq(decB), ['=']]);
     const decVal = await getDisplayValue();
     await clearCalc();
-    const divZeroOk = await clickSequence([['5'], ['/', '÷'], ['0'], ['=']]);
+    const divZeroOk = await clickSequence([...digitSeq(grading.divZeroDividend), ['/', '÷'], ['0'], ['=']]);
     const divZeroVal = await getDisplayValue();
-    const decPassed = decOk && (decVal === '4' || decVal === '4.0');
+    const decPassed = decOk && (decVal === decExpected || decVal === `${decExpected}.0`);
     const divZeroSafe =
       divZeroOk &&
       divZeroVal.length > 0 &&
@@ -237,8 +269,8 @@ export async function gradeCalculatorWithPlaywright(files: CalculatorFiles): Pro
       points: c5Pass ? 1 : 0,
       maxPoints: 1,
       details: c5Pass
-        ? '1.5 + 2.5 = 4 and safe division-by-zero handling passed.'
-        : `1.5+2.5="${decVal}", 5/0="${divZeroVal}", pageErrors=${pageErrors.length}.`,
+        ? `${decA} + ${decB} = ${decExpected} and safe division-by-zero handling passed.`
+        : `${decA}+${decB}="${decVal}" (expected ${decExpected}), ${grading.divZeroDividend}/0="${divZeroVal}", pageErrors=${pageErrors.length}.`,
     });
 
     const score = criteria.reduce((sum, c) => sum + c.points, 0);

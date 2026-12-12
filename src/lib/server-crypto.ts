@@ -43,7 +43,13 @@ export interface SignedGradePayload {
   /** Attempts penalty: 0.1 deducted per attempt beyond 3 per exercise,
    *  summed over all lessons (client-tracked counts, see AGENTS.md §7). */
   penalty?: number;
-  /** score - penalty, floored at 0, rounded to 1 decimal. */
+  /** Skip penalty: 0.2 deducted per skipped exercise (client-tracked). */
+  skipPenalty?: number;
+  /** Skipped exercise lesson ids at grading time. */
+  skipped?: string[];
+  /** penalty + skipPenalty (total deduction), 1-decimal. */
+  totalPenalty?: number;
+  /** score - totalPenalty, floored at 0, rounded to 1 decimal. */
   finalScore?: number;
   /** Per-lesson attempt counts ("turns") at grading time. */
   attempts?: Record<string, number>;

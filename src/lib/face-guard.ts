@@ -1,0 +1,178 @@
+/**
+ * FaceGuard ML helpers — 100% client-side. Nothing here talks to a server:
+ * webcam frames are processed in the browser by face-api.js (detection +
+ * landmarks + recognition descriptor) and COCO-SSD (cell-phone detection),
+ * both lazy-loaded via dynamic import so the models (~7 MB, self-hosted in
+ * public/models/face-api) only download when FaceGuard is active.
+ *
+ * Key concepts:
+ *  - Prominent face: the largest detected face box. Smaller/background faces
+ *    (students walking behind in a lab hall) are ignored by design.
+ *  - Descriptor: 128-number faceprint; Euclidean distance < MATCH_THRESHOLD
+ *    means "same person" (face-api.js convention).
+ *  - Head pose: simple landmark ratios (nose vs eye midpoint) — generous
+ *    thresholds so normal screen use never triggers.
+ *  - Liveness challenge: a typed 4-digit code (see generateTypedCode).
+ *    Blink/head-movement challenges were removed — eye-aspect-ratio and
+ *    head-yaw thresholds proved unreliable across glasses, lighting, and
+ *    webcams, causing false failures for genuine students. Typing a random
+ *    code while face-match checks run proves a live person is present with
+ *    zero vision-model flakiness. Head pose is still monitored passively
+ *    during monitoring (isFacingScreen).
+ */
+
+/** Random 4-digit typed-code challenge (leading digit non-zero). */
+export function generateTypedCode(): string {
+  return String(Math.floor(1000 + Math.random() * 9000));
+}
+
+/** Attempts allowed per typed code before the challenge fails. */
+export const TYPED_CODE_ATTEMPTS = 3;
+
+export const FACE_MODEL_URL = '/models/face-api';
+export const MATCH_THRESHOLD = 0.6;
+
+const VIRTUAL_CAM_RE = /(obs|virtual|manycam|snap\s*camera|vcam|fake|dummy|e2e|test)/i;
+
+export function isVirtualCameraLabel(label: string): boolean {
+  return VIRTUAL_CAM_RE.test(label || '');
+}
+
+export interface ProminentFace {
+  descriptor: number[];
+  box: { width: number; height: number; x: number; y: number };
+  /** Nose x-offset relative to eye midpoint, normalized by eye distance. */
+  yaw: number;
+  /** Nose y-offset relative to eye midpoint (grows when looking down). */
+  pitch: number;
+  /** Rough openness of the eyes (higher = open). */
+  eyeOpenRatio: number;
+}
+
+type FaceApiModule = any; // face-api.js surface used here (loaded dynamically)
+
+let faceApiPromise: Promise<FaceApiModule> | null = null;
+
+export function loadFaceModels(): Promise<FaceApiModule> {
+  if (!faceApiPromise) {
+    faceApiPromise = (async () => {
+      const faceapi = (await import('face-api.js')) as FaceApiModule;
+      await Promise.all([
+        faceapi.nets.tinyFaceDetector.loadFromUri(FACE_MODEL_URL),
+        faceapi.nets.faceLandmark68Net.loadFromUri(FACE_MODEL_URL),
+        faceapi.nets.faceRecognitionNet.loadFromUri(FACE_MODEL_URL),
+      ]);
+      return faceapi;
+    })();
+  }
+  return faceApiPromise;
+}
+
+function avgPoint(points: { x: number; y: number }[]): { x: number; y: number } {
+  const sum = points.reduce((a, p) => ({ x: a.x + p.x, y: a.y + p.y }), { x: 0, y: 0 });
+  return { x: sum.x / points.length, y: sum.y / points.length };
+}
+
+function dist(a: { x: number; y: number }, b: { x: number; y: number }): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** Detect all faces and return only the most prominent (largest) one. */
+export async function detectProminentFace(
+  video: HTMLVideoElement,
+  faceapi: FaceApiModule
+): Promise<ProminentFace | null> {
+  const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
+  const detections = await faceapi
+    .detectAllFaces(video, options)
+    .withFaceLandmarks()
+    .withFaceDescriptors();
+  if (!detections || detections.length === 0) return null;
+
+  let best: any = null;
+  let bestArea = -1;
+  for (const d of detections) {
+    const area = d.detection.box.width * d.detection.box.height;
+    if (area > bestArea) {
+      bestArea = area;
+      best = d;
+    }
+  }
+  if (!best) return null;
+
+  const pos = best.landmarks.positions as { x: number; y: number }[];
+  const leftEye = pos.slice(36, 42);
+  const rightEye = pos.slice(42, 48);
+  const leftCenter = avgPoint(leftEye);
+  const rightCenter = avgPoint(rightEye);
+  const eyeMid = avgPoint([leftCenter, rightCenter]);
+  const eyeDist = Math.max(1, dist(leftCenter, rightCenter));
+  const nose = pos[30];
+
+  const lidGap = (eye: { x: number; y: number }[]) =>
+    Math.abs(avgPoint([eye[1], eye[2]]).y - avgPoint([eye[4], eye[5]]).y);
+  const eyeWidth = (eye: { x: number; y: number }[]) => Math.max(1, dist(eye[0], eye[3]));
+  const eyeOpenRatio =
+    (lidGap(leftEye) / eyeWidth(leftEye) + lidGap(rightEye) / eyeWidth(rightEye)) / 2;
+
+  return {
+    descriptor: Array.from(best.descriptor as Float32Array),
+    box: best.detection.box,
+    yaw: (nose.x - eyeMid.x) / eyeDist,
+    pitch: (nose.y - eyeMid.y) / eyeDist,
+    eyeOpenRatio,
+  };
+}
+
+export function euclideanDistance(a: number[], b: number[]): number {
+  let sum = 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const d = a[i] - b[i];
+    sum += d * d;
+  }
+  return Math.sqrt(sum);
+}
+
+/** Generous facing check: normal screen use must never trip this. */
+export function isFacingScreen(face: ProminentFace): boolean {
+  return Math.abs(face.yaw) < 0.5 && face.pitch > -0.3 && face.pitch < 1.25;
+}
+
+// ---- Cell-phone detection (COCO-SSD, lazy) ----
+
+let phoneModelPromise: Promise<any> | null = null;
+
+export function loadPhoneModel(): Promise<any> {
+  if (!phoneModelPromise) {
+    phoneModelPromise = (async () => {
+      // Register a tfjs backend first: coco-ssd only declares tfjs-core/converter
+      // as peers, and with NO backend installed its load fails inside the tfjs
+      // engine ("t is not a function" from scopedRun). CPU backend is reliable
+      // everywhere (including headless/no-GPU machines).
+      await import('@tensorflow/tfjs-backend-cpu');
+      const cocoSsd: any = await import('@tensorflow-models/coco-ssd');
+      const load = cocoSsd.load ?? cocoSsd.default?.load;
+      if (typeof load !== 'function') throw new Error('COCO-SSD load() not found');
+      return load({ base: 'lite_mobilenet_v2' });
+    })().catch((err) => {
+      // COCO-SSD weights load from the TFHub CDN at runtime; if that fetch
+      // fails (offline lab, CDN outage) phone detection is unavailable.
+      // FaceGuard catches this and continues with face checks only — log
+      // visibly so the degradation is diagnosable, never silent.
+      console.warn('[FaceGuard] phone detection unavailable (model load failed):', err);
+      throw err;
+    });
+  }
+  return phoneModelPromise;
+}
+
+/** True when a cell phone occupies a large, foreground portion of the frame. */
+export async function detectCellPhone(video: HTMLVideoElement, model: any): Promise<boolean> {
+  if (!model || video.videoWidth === 0) return false;
+  const preds = await model.detect(video);
+  const frameArea = video.videoWidth * video.videoHeight;
+  return (preds as any[]).some(
+    (p) => p.class === 'cell phone' && p.bbox[2] * p.bbox[3] > 0.05 * frameArea
+  );
+}

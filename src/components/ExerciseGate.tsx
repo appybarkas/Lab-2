@@ -7,14 +7,18 @@ import {
   getAuthState,
   getCompletedLessonIds,
   getDraft,
+  isSkipped,
   markLessonCompleted,
   penaltyForAttempts,
   recordAttempt,
+  recordSkip,
   saveDraft,
+  SKIP_PENALTY,
   type ClientUser,
 } from '../lib/client-auth';
 import { CURRICULUM_LESSONS, getLessonIndexById } from '../lib/curriculum';
 import { evaluateExercise, type TestResult } from '../lib/exercise-tests';
+import { describeVariant } from '../lib/variants';
 
 interface Props {
   lessonId: string;
@@ -23,6 +27,8 @@ interface Props {
 export function ExerciseGate({ lessonId }: Props) {
   const [user, setUser] = useState<ClientUser | null>(null);
   const [completed, setCompleted] = useState(false);
+  const [skipped, setSkipped] = useState(false);
+  const [confirmingSkip, setConfirmingSkip] = useState(false);
   const [attempts, setAttempts] = useState(0);
   const [result, setResult] = useState<TestResult | null>(null);
   const restoredRef = useRef<string | null>(null);
@@ -38,9 +44,11 @@ export function ExerciseGate({ lessonId }: Props) {
     if (auth.user) {
       const done = getCompletedLessonIds(auth.user.sub).includes(lessonId);
       setCompleted(done);
+      setSkipped(isSkipped(auth.user.sub, lessonId));
       setAttempts(getAttemptCount(auth.user.sub, lessonId));
     } else {
       setCompleted(false);
+      setSkipped(false);
       setAttempts(0);
     }
   };
@@ -100,8 +108,23 @@ export function ExerciseGate({ lessonId }: Props) {
     };
   }, [user, lessonId]);
 
+  const handleSkip = () => {
+    if (!user || completed || skipped) return;
+    // Skipping without attempting/passing deducts SKIP_PENALTY (0.2) marks
+    // from the final score (in addition to any attempts penalty already
+    // accrued here). It unlocks progression exactly like passing, but is
+    // recorded permanently so the final grade/PDF itemize it.
+    recordSkip(user.sub, lessonId);
+    markLessonCompleted(lessonId);
+    clearDraft(user.sub, lessonId);
+    setSkipped(true);
+    setCompleted(true);
+    setConfirmingSkip(false);
+    setResult(null);
+  };
+
   const handleEvaluate = () => {
-    if (!user) return;
+    if (!user || skipped) return;
     // Each Run & Evaluate before passing counts as one turn ("attempt").
     // More than FREE_ATTEMPTS (3) turns deducts 0.1 marks per extra turn
     // from the final score — the student is notified below immediately.
@@ -109,7 +132,7 @@ export function ExerciseGate({ lessonId }: Props) {
       setAttempts(recordAttempt(user.sub, lessonId));
     }
     const snapshot = tutorialStore.takeSnapshot();
-    const res = evaluateExercise(lessonId, snapshot.files);
+    const res = evaluateExercise(lessonId, snapshot.files, user.sub);
     setResult(res);
     if (res.passed) {
       markLessonCompleted(lessonId);
@@ -120,6 +143,9 @@ export function ExerciseGate({ lessonId }: Props) {
 
   const excessAttempts = Math.max(0, attempts - FREE_ATTEMPTS);
   const attemptPenalty = penaltyForAttempts(attempts);
+  // Personalized exercise values (seeded from this student's account;
+  // different for every student — see src/lib/variants.ts).
+  const variantLines = user ? describeVariant(lessonId, user.sub) : [];
 
   return (
     <div className="my-6 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-4 shadow-sm">
@@ -133,7 +159,12 @@ export function ExerciseGate({ lessonId }: Props) {
             attempts per exercise — every extra attempt deducts 0.1 marks from your final score.
           </p>
         </div>
-        {completed && (
+        {completed && skipped && (
+          <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/40">
+            ⏭ Skipped (−{SKIP_PENALTY.toFixed(1)})
+          </span>
+        )}
+        {completed && !skipped && (
           <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
             ✓ Completed
           </span>
@@ -155,14 +186,47 @@ export function ExerciseGate({ lessonId }: Props) {
         </div>
       ) : (
         <div className="space-y-3">
+          {skipped && (
+            <div className="rounded-lg border border-amber-400/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 p-3 text-xs font-semibold">
+              ⏭ You skipped this exercise. −{SKIP_PENALTY.toFixed(1)} marks will be deducted from
+              your final score. This exercise is closed — move on to the next lesson.
+            </div>
+          )}
+
+          {variantLines.length > 0 && (
+            <div className="rounded-lg border border-blue-400/60 bg-blue-500/10 text-blue-900 dark:text-blue-100 p-3 text-xs">
+              <p className="font-bold m-0 mb-1">🎲 Your personal exercise values</p>
+              <p className="m-0 mb-1 text-blue-800 dark:text-blue-200">
+                These values are generated from your account and are <strong>different for every student</strong>.
+                Use exactly these in your code (your exercise is checked against them, not a class-wide answer).
+              </p>
+              <ul className="m-0 pl-4 space-y-0.5 font-semibold">
+                {variantLines.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={handleEvaluate}
-              className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
-            >
-              Run &amp; Evaluate Exercise
-            </button>
+            {!skipped && (
+              <button
+                type="button"
+                onClick={handleEvaluate}
+                className="px-4 py-2 rounded-lg text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
+              >
+                Run & Evaluate Exercise
+              </button>
+            )}
+            {!completed && !skipped && (
+              <button
+                type="button"
+                onClick={() => setConfirmingSkip((v) => !v)}
+                className="px-4 py-2 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-amber-700 dark:text-amber-300 border border-amber-500/60 hover:bg-amber-500/10 transition-colors cursor-pointer"
+              >
+                Skip this exercise (−{SKIP_PENALTY.toFixed(1)})
+              </button>
+            )}
             {completed && nextLesson && (
               <a
                 href={nextLesson.path}
@@ -176,6 +240,34 @@ export function ExerciseGate({ lessonId }: Props) {
               {attempts > 0 && attempts <= FREE_ATTEMPTS && ` (${FREE_ATTEMPTS - attempts} free left)`}
             </span>
           </div>
+
+          {confirmingSkip && !completed && !skipped && (
+            <div className="rounded-lg border-2 border-red-400/70 bg-red-500/10 text-red-800 dark:text-red-200 p-3 text-xs" role="alertdialog" aria-label="Confirm skip">
+              <p className="font-bold m-0 mb-1">⚠ Skip this exercise?</p>
+              <p className="m-0 mb-2">
+                Skipping without attempting this question deducts{' '}
+                <strong>{SKIP_PENALTY.toFixed(1)} marks</strong> from your final score. This
+                cannot be undone, and any attempts penalty already accrued on this exercise
+                still applies. The next lesson will be unlocked.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleSkip}
+                  className="px-3 py-1.5 rounded-md text-xs font-bold bg-red-600 text-white hover:bg-red-700 cursor-pointer"
+                >
+                  Yes, skip it (−{SKIP_PENALTY.toFixed(1)})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingSkip(false)}
+                  className="px-3 py-1.5 rounded-md text-xs font-bold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 cursor-pointer"
+                >
+                  Cancel — keep trying
+                </button>
+              </div>
+            </div>
+          )}
 
           {excessAttempts > 0 && (
             <div className="rounded-lg border border-amber-400/60 bg-amber-500/15 text-amber-800 dark:text-amber-200 p-3 text-xs font-semibold">

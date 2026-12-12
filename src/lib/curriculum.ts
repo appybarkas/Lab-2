@@ -10,7 +10,8 @@ export interface LessonMeta {
  * Array order = unlock order (lesson N requires all previous completed).
  * Titles are numbered to match this order — renumber when inserting/moving.
  * "Adding JavaScript to HTML" is taught right after the DOM lesson
- * (lessons 10-11), inside the Data & DOM chapter.
+ * (lessons 11-12), inside the Data & DOM chapter, followed by Modules.
+ * Classes sit after Arrow Functions; Fetch API closes the Async chapter.
  */
 export const CURRICULUM_LESSONS: LessonMeta[] = [
   {
@@ -50,63 +51,81 @@ export const CURRICULUM_LESSONS: LessonMeta[] = [
     part: 'JavaScript Fundamentals',
   },
   {
+    id: 'classes',
+    path: '/1-javascript-basics/2-control-and-functions/4-classes',
+    title: '7. Classes & Objects with class',
+    part: 'JavaScript Fundamentals',
+  },
+  {
     id: 'arrays',
     path: '/1-javascript-basics/3-data-and-dom/1-arrays',
-    title: '7. Arrays & Array Methods',
+    title: '8. Arrays & Array Methods',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'objects',
     path: '/1-javascript-basics/3-data-and-dom/2-objects',
-    title: '8. Objects & Destructuring',
+    title: '9. Objects & Destructuring',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'dom-and-events',
     path: '/1-javascript-basics/3-data-and-dom/3-dom-and-events',
-    title: '9. DOM & Event Listeners',
+    title: '10. DOM & Event Listeners',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'script-tag-inline',
     path: '/1-javascript-basics/3-data-and-dom/4-script-tag-inline',
-    title: '10. Adding JavaScript with <script> Tag',
+    title: '11. Adding JavaScript with <script> Tag',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'external-script-file',
     path: '/1-javascript-basics/3-data-and-dom/5-external-script-file',
-    title: '11. Linking an External JavaScript File',
+    title: '12. Linking an External JavaScript File',
+    part: 'JavaScript Fundamentals',
+  },
+  {
+    id: 'modules',
+    path: '/1-javascript-basics/3-data-and-dom/6-modules',
+    title: '13. Modules: import & export',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'promises',
     path: '/1-javascript-basics/4-async-javascript/1-promises',
-    title: '12. Promises',
+    title: '14. Promises',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'async-await',
     path: '/1-javascript-basics/4-async-javascript/2-async-await',
-    title: '13. Async/Await',
+    title: '15. Async/Await',
+    part: 'JavaScript Fundamentals',
+  },
+  {
+    id: 'fetch-api',
+    path: '/1-javascript-basics/4-async-javascript/3-fetch-api',
+    title: '16. Fetch API: Loading Data from the Web',
     part: 'JavaScript Fundamentals',
   },
   {
     id: 'calculator-html',
     path: '/2-calculator-project/1-guided-calculator/1-html-structure',
-    title: '14. Calculator HTML Structure',
+    title: '17. Calculator HTML Structure',
     part: 'Calculator App Project',
   },
   {
     id: 'calculator-css',
     path: '/2-calculator-project/1-guided-calculator/2-css-styling',
-    title: '15. Calculator CSS Styling',
+    title: '18. Calculator CSS Styling',
     part: 'Calculator App Project',
   },
   {
     id: 'calculator-js',
     path: '/2-calculator-project/1-guided-calculator/3-js-logic-and-evaluation',
-    title: '16. Calculator JS, Playwright Grade & PDF',
+    title: '19. Calculator JS, Playwright Grade & PDF',
     part: 'Calculator App Project',
   },
 ];
